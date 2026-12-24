@@ -93,7 +93,7 @@ ul{list-style:none;margin:0;padding:0}
       <label style="flex-direction:row;align-items:center;gap:6px">1 USD =<input id="rate" type="number" min="1" step="any" style="width:90px" aria-label="Taux : francs congolais pour 1 dollar"> CDF</label>
     </div>
   </header>
-  <p id="local" class="card" hidden style="margin:0 0 16px;font-size:14px">Vos données sont enregistrées <b>sur cet appareil</b>, dans ce navigateur. Faites une sauvegarde de temps en temps (bouton « Sauvegarder » plus bas), surtout avant de changer de téléphone ou d'effacer les données du navigateur.</p>
+  <p id="local" class="card" role="status" style="margin:0 0 16px;font-size:14px"></p>
   <div class="tiles" id="tiles"></div>
   <section class="card" style="margin-bottom:16px">
     <h2>Mes comptes</h2>
@@ -146,51 +146,35 @@ ul{list-style:none;margin:0;padding:0}
     </div>
   </div>
 </div>
+<script src="lib.js"></script>
+<script src="storage.js"></script>
 <script>
+const L=GNSLib;
 const EXP=['Logement','Alimentation','Transport','Santé','Loisirs','Abonnements','Éducation','Autres'];
 const INC=['Salaire','Activité','Autres revenus'];
 const $=i=>document.getElementById(i);
-const st={tx:[],cfg:{cur:'USD',rate:2800,budgets:{},accounts:[]},month:new Date().toISOString().slice(0,7),type:'exp'};
-let store;
-
-/* Stockage : db privée si disponible, sinon localStorage */
-async function initStore(){
-  let db=null,id=null;
-  try{db=await claude.use('db');const u=await claude.use('user');id=u&&await u.id()}catch(e){db=null}
-  if(db&&id){
-    const base='data/users/'+id, txc=db.collection(base+'/lists/tx'), cfgd=db.doc(base+'/cfg');
-    store={mode:'cloud',
-      watch(onTx,onCfg){txc.onSnapshot(s=>onTx(s.docs.map(d=>({...d.data(),id:d.id}))));cfgd.onSnapshot(s=>{if(s.exists)onCfg(s.data())})},
-      put:t=>txc.doc?txc.doc(t.id).set(t):db.doc(base+'/lists/tx/'+t.id).set(t),
-      del:t=>db.doc(base+'/lists/tx/'+t).delete(),
-      saveCfg:c=>cfgd.set(c)};
-  }else{
-    const g=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
-    const s=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-    store={mode:'local',
-      watch(onTx,onCfg){onTx(g('bud-tx')||[]);const c=g('bud-cfg');if(c)onCfg(c)},
-      put(t){const a=g('bud-tx')||[];const i=a.findIndex(x=>x.id===t.id);i<0?a.push(t):a[i]=t;s('bud-tx',a)},
-      del(id){s('bud-tx',(g('bud-tx')||[]).filter(x=>x.id!==id))},
-      saveCfg:c=>s('bud-cfg',c)};
-  }
-}
+const st={tx:[],cfg:L.defaultCfg(),month:new Date().toISOString().slice(0,7),type:'exp'};
+let store=GNSStorage.memory();   // remplacé par le vrai stockage dès son ouverture
+const pending=new Set();
+function run(p){pending.add(p);p.catch(e=>{console.error(e);$('status').textContent='⚠ Enregistrement impossible : faites une sauvegarde et libérez de l\'espace.'}).finally(()=>pending.delete(p))}
+window.gnsIdle=()=>Promise.allSettled([...pending]);
 const fmtC=(n,c)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:c,maximumFractionDigits:c==='CDF'?0:2}).format(n);
-const dcur=()=>st.cfg.cur==='CDF'?'CDF':'USD';
+const dcur=()=>L.displayCur(st.cfg);
 const fmt=n=>fmtC(n,dcur());
-const rate=()=>+st.cfg.rate>0?+st.cfg.rate:2800;
-const conv=(n,f,t)=>f===t?n:(f==='USD'?n*rate():n/rate());
-const curOf=id=>{const a=(st.cfg.accounts||[]).find(x=>x.id===id);return a?(a.cur||dcur()):dcur()};
+const rate=()=>L.rateOf(st.cfg);
+const conv=(n,f,t)=>L.conv(n,f,t,st.cfg.rate);
+const curOf=id=>L.curOfAccount(st.cfg,id);
 let toEdited=false;
 const monthOf=t=>t.date.slice(0,7);
-const shift=(m,d)=>{const [y,mo]=m.split('-').map(Number);const x=new Date(Date.UTC(y,mo-1+d,1));return x.toISOString().slice(0,7)};
-const sum=a=>a.reduce((s,t)=>s+conv(t.amount,curOf(t.acc),dcur()),0);
+const shift=L.shiftMonth;
+const sum=a=>L.sumConverted(a,st.cfg);
 function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});kids.forEach(k=>e.append(k));return e}
 
 const PROV={'Banque':['Rawbank','Equity BCDC','TMB','Ecobank','Access Bank','Autre banque'],'Mobile money':['M-Pesa','Airtel Money','Orange Money','Africell Money','Autre opérateur'],'Espèces':['Portefeuille']};
 const CLS={'Banque':'bk','Mobile money':'mm','Espèces':'cs'};
 const accs=()=>st.cfg.accounts||[];
-function flow(a){return st.tx.reduce((n,t)=>n+(t.acc===a.id?(t.type==='inc'?t.amount:-t.amount):0)+(t.type==='trf'&&t.to===a.id?(t.amountTo??t.amount):0),0)}
-const bal=a=>(+a.balance||0)+flow(a);
+const flow=a=>L.flow(a,st.tx);
+const bal=a=>L.balance(a,st.tx);
 function updTx(){const c=curOf($('acc').value),c2=curOf($('to').value);
   $('amtLbl').textContent='Montant ('+c+')';
   const diff=st.type==='trf'&&accs().length>1&&c2!==c;$('toAmtWrap').hidden=!diff;
@@ -205,10 +189,10 @@ function fillAcc(){const opts=()=>accs().map(a=>el('option',{value:a.id,textCont
 function renderAccs(){
   const list=accs().map(a=>{
     const inp=el('input',{type:'number',step:'0.01',value:bal(a).toFixed(2),id:'sb-'+a.id,ariaLabel:'Corriger le solde de '+a.name});
-    inp.onchange=()=>{const v=parseFloat(inp.value);if(isNaN(v))return;a.balance=v-flow(a);store.saveCfg(st.cfg);render()};
+    inp.onchange=()=>{const v=parseFloat(inp.value);if(isNaN(v))return;a.balance=v-flow(a);run(store.saveCfg(st.cfg));render()};
     const del=el('button',{className:'ghost',textContent:'Supprimer le compte'});
     del.onclick=()=>{if(st.tx.some(t=>t.acc===a.id||t.to===a.id)){$('status').textContent='Impossible : des opérations utilisent le compte '+a.name+'.';return}
-      st.cfg.accounts=accs().filter(x=>x.id!==a.id);store.saveCfg(st.cfg);render()};
+      st.cfg.accounts=accs().filter(x=>x.id!==a.id);run(store.saveCfg(st.cfg));render()};
     return el('div',{className:'acc '+(CLS[a.kind]||'')},el('span',{className:'kind',textContent:(a.cur||dcur())+' · '+a.kind+(a.provider&&a.provider!==a.name?' · '+a.provider:'')}),
       el('b',{textContent:a.name}),el('b',{className:'bal',textContent:fmtC(bal(a),a.cur||dcur())}),
       el('label',{},'Corriger le solde',inp),del)});
@@ -225,7 +209,7 @@ function render(){
     .map(([a,b])=>{const t=el('div',{className:'tile'},el('small',{textContent:a}),el('b',{textContent:b}));return t}));
   const li=[...mt].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).map(t=>{
     const del=el('button',{className:'ghost',textContent:'Supprimer',title:'Supprimer cette opération'});
-    del.onclick=()=>{st.tx=st.tx.filter(x=>x.id!==t.id);store.del(t.id);render()};
+    del.onclick=()=>{st.tx=st.tx.filter(x=>x.id!==t.id);run(store.del(t.id));render()};
     return el('li',{className:'tx'},
       el('div',{},el('b',{textContent:t.type==='trf'?'Virement : '+nm(t.acc)+' → '+nm(t.to):t.cat}),el('small',{textContent:t.date.split('-').reverse().join('/')+(t.type!=='trf'&&t.acc?' · '+nm(t.acc):'')+(t.note?' · '+t.note:'')})),
       el('span',{className:'amt '+t.type,textContent:(t.type==='inc'?'+':t.type==='exp'?'−':'')+fmtC(t.amount,curOf(t.acc))+(t.type==='trf'&&t.amountTo!=null&&curOf(t.to)!==curOf(t.acc)?' → '+fmtC(t.amountTo,curOf(t.to)):'')}),del)});
@@ -234,7 +218,7 @@ function render(){
   $('budgets').replaceChildren(...EXP.map(c=>{
     const spent=sum(mt.filter(t=>t.type==='exp'&&t.cat===c)), b=+(st.cfg.budgets||{})[c]||0, p=b?spent/b:0;
     const inp=el('input',{type:'number',min:0,step:'any',value:b||'',placeholder:'Budget',id:'b-'+c,ariaLabel:'Budget '+c});
-    inp.onchange=()=>{st.cfg.budgets={...st.cfg.budgets,[c]:+inp.value||0};store.saveCfg(st.cfg);render()};
+    inp.onchange=()=>{st.cfg.budgets={...st.cfg.budgets,[c]:+inp.value||0};run(store.saveCfg(st.cfg));render()};
     const fill=el('div',{className:'fill'+(p>1?' bad':p>.8?' warn':'')});fill.style.width=Math.min(100,p*100)+'%';
     return el('div',{className:'brow'},
       el('div',{className:'top'},el('span',{textContent:c}),el('span',{textContent:fmt(spent)+(b?' / ':'')}),inp),
@@ -261,49 +245,55 @@ $('tInc').onclick=()=>{st.type='inc';fillCats()};
 $('tTrf').onclick=()=>{st.type='trf';fillCats()};
 $('akind').onchange=fillProv;
 $('af').onsubmit=e=>{e.preventDefault();const kind=$('akind').value,provider=$('aprov').value;
-  const a={id:Date.now().toString(36)+Math.random().toString(36).slice(2,4),kind,provider,name:$('aname').value.trim()||provider,balance:+$('abal').value||0,cur:$('acur').value};
-  st.cfg.accounts=[...accs(),a];store.saveCfg(st.cfg);$('aname').value='';$('abal').value='';render()};
+  const a={id:L.newId(),kind,provider,name:$('aname').value.trim()||provider,balance:+$('abal').value||0,cur:$('acur').value};
+  st.cfg.accounts=[...accs(),a];run(store.saveCfg(st.cfg));$('aname').value='';$('abal').value='';render()};
 $('f').onsubmit=e=>{e.preventDefault();
   const amount=Math.abs(+$('amount').value);if(!amount)return;
   if(!accs().length){$('status').textContent='Ajoutez d\'abord un compte.';return}
   if(st.type==='trf'&&$('acc').value===$('to').value){$('status').textContent='Choisissez deux comptes différents.';return}
-  const t={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),type:st.type,amount,date:$('date').value,acc:$('acc').value,cat:st.type==='trf'?'Virement':$('cat').value,note:$('note').value.trim()};
+  const t={id:L.newId(),type:st.type,amount,date:$('date').value,acc:$('acc').value,cat:st.type==='trf'?'Virement':$('cat').value,note:$('note').value.trim()};
   if(st.type==='trf'){t.to=$('to').value;const c1=curOf(t.acc),c2=curOf(t.to);if(c1!==c2)t.amountTo=Math.abs(+$('toAmt').value)||conv(amount,c1,c2)}
-  st.tx.push(t);store.put(t);st.month=monthOf(t);$('amount').value='';$('note').value='';$('toAmt').value='';toEdited=false;render()};
+  st.tx.push(t);run(store.put(t));GNSStorage.persistence().then(refreshBanner);st.month=monthOf(t);$('amount').value='';$('note').value='';$('toAmt').value='';toEdited=false;render()};
 $('month').onchange=()=>{if($('month').value){st.month=$('month').value;render()}};
 $('prev').onclick=()=>{st.month=shift(st.month,-1);render()};
 $('next').onclick=()=>{st.month=shift(st.month,1);render()};
 $('acc').onchange=updTx;$('to').onchange=updTx;$('amount').oninput=updTx;$('toAmt').oninput=()=>{toEdited=true};
-$('rate').onchange=()=>{const r=+$('rate').value;if(r>0){st.cfg.rate=r;store.saveCfg(st.cfg);render()}};
-$('cur').onchange=()=>{st.cfg.cur=$('cur').value;store.saveCfg(st.cfg);render()};
+$('rate').onchange=()=>{const r=+$('rate').value;if(r>0){st.cfg.rate=r;run(store.saveCfg(st.cfg));render()}};
+$('cur').onchange=()=>{st.cfg.cur=$('cur').value;run(store.saveCfg(st.cfg));render()};
 $('csv').onclick=async()=>{
   const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
   const rows=['date,type,compte,devise,categorie,montant,note',...st.tx.filter(t=>monthOf(t)===st.month).map(t=>[t.date,t.type==='inc'?'revenu':t.type==='trf'?'virement':'depense',q(nm(t.acc)),curOf(t.acc),q(t.cat),t.amount,q(t.note||'')].join(','))];
   try{await navigator.clipboard.writeText(rows.join('\n'));$('status').textContent='CSV copié.'}catch(e){$('status').textContent='Copie impossible dans ce contexte.'}};
 
 $('bak').onclick=()=>{
-  const blob=new Blob([JSON.stringify({v:1,exported:new Date().toISOString(),cfg:st.cfg,tx:st.tx},null,1)],{type:'application/json'});
-  const a=el('a',{href:URL.createObjectURL(blob),download:'budget-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json'});
-  document.body.append(a);a.click();a.remove();$('status').textContent='Sauvegarde téléchargée.'};
+  const blob=new Blob([JSON.stringify(L.makeBackup(st.cfg,st.tx),null,1)],{type:'application/json'});
+  const a=el('a',{href:URL.createObjectURL(blob),download:'gns-budget-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json'});
+  document.body.append(a);a.click();a.remove();
+  run(store.setMeta('lastBackup',new Date().toISOString()).then(refreshBanner));
+  $('status').textContent='Sauvegarde téléchargée.'};
 $('rst').onclick=()=>$('rstf').click();
 $('rstf').onchange=async()=>{
   const f=$('rstf').files[0];$('rstf').value='';if(!f)return;
-  try{
-    const d=JSON.parse(await f.text());
-    if(!d||d.v!==1||!Array.isArray(d.tx)||typeof d.cfg!=='object')throw 0;
-    const ok=d.tx.filter(t=>t&&['inc','exp','trf'].includes(t.type)&&Number.isFinite(+t.amount)&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)&&typeof t.id==='string').map(t=>{
-      const o={id:t.id,type:t.type,amount:+t.amount,date:t.date,acc:String(t.acc||''),cat:String(t.cat||'Autres').slice(0,40),note:String(t.note||'').slice(0,80)};
-      if(t.to)o.to=String(t.to);if(t.amountTo!=null&&Number.isFinite(+t.amountTo))o.amountTo=+t.amountTo;return o});
-    st.tx.forEach(t=>store.del(t.id));
-    st.tx=ok;ok.forEach(t=>store.put(t));
-    st.cfg={cur:'USD',rate:2800,budgets:{},accounts:[],...d.cfg};store.saveCfg(st.cfg);
-    $('status').textContent='Sauvegarde restaurée : '+ok.length+' opérations.';render();
-  }catch(e){$('status').textContent='Fichier de sauvegarde invalide.'}};
+  let d;
+  try{d=L.parseBackup(await f.text())}
+  catch(e){$('status').textContent=e.message==='schema-too-new'?'Cette sauvegarde vient d\'une version plus récente de l\'application.':'Fichier de sauvegarde invalide.';return}
+  try{await store.replaceAll(d)}catch(e){console.error(e);$('status').textContent='⚠ Restauration impossible : rien n\'a été modifié.';return}
+  st.cfg=d.cfg;st.tx=d.tx;
+  $('status').textContent='Sauvegarde restaurée : '+d.tx.length+' opérations, '+d.cfg.accounts.length+' comptes.';render()};
+async function refreshBanner(){
+  const p=await GNSStorage.persistence(),last=await store.getMeta('lastBackup');
+  const t=[store.mode==='memory'?'⚠ Ce navigateur bloque l\'enregistrement : vos données seront perdues à la fermeture. Utilisez « Sauvegarder ».':'Vos données sont enregistrées sur cet appareil, dans ce navigateur.'];
+  if(store.mode!=='memory')t.push(p===true?'Le navigateur les protège contre l\'effacement automatique.':'Le navigateur peut les effacer s\'il manque d\'espace : sauvegardez régulièrement.');
+  t.push(last?'Dernière sauvegarde : '+new Date(last).toLocaleDateString('fr-FR')+'.':'Aucune sauvegarde pour l\'instant.');
+  $('local').textContent=t.join(' ')}
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{
   $('date').value=new Date().toISOString().slice(0,10);fillProv();fillCats();render();
-  await initStore();$('local').hidden=store.mode!=='local';
-  store.watch(tx=>{st.tx=tx;render()},c=>{st.cfg={cur:'USD',rate:2800,budgets:{},accounts:[],...c};render()});
+  store=await GNSStorage.open();
+  try{const d=await store.load();st.cfg=d.cfg;st.tx=d.tx}
+  catch(e){console.error(e);store=GNSStorage.memory();
+    $('status').textContent=e.message==='schema-too-new'?'Ces données viennent d\'une version plus récente de l\'application : rechargez la page.':'Lecture des données impossible.'}
+  render();refreshBanner();
 })();
 </script>
 </body>
