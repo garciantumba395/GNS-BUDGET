@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mon budget</title>
 <meta name="claude:search" content="Application de budget personnel : on enregistre revenus et dépenses, on fixe un budget mensuel par catégorie et on suit la consommation avec des barres de progression et un historique sur six mois. Style tableau de bord sobre, clair ou sombre. Aussi appelée suivi de dépenses ou gestionnaire de finances personnelles.">
+<meta name="description" content="Suivez vos comptes bancaires et mobile money, vos dépenses et vos budgets en USD et CDF.">
+<meta name="theme-color" content="#0f6b4f">
+<meta property="og:title" content="Mon budget">
+<meta property="og:description" content="Comptes bancaires et mobile money, dépenses, budgets par catégorie, USD et CDF.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -86,6 +93,7 @@ ul{list-style:none;margin:0;padding:0}
       <label style="flex-direction:row;align-items:center;gap:6px">1 USD =<input id="rate" type="number" min="1" step="any" style="width:90px" aria-label="Taux : francs congolais pour 1 dollar"> CDF</label>
     </div>
   </header>
+  <p id="local" class="card" hidden style="margin:0 0 16px;font-size:14px">Vos données sont enregistrées <b>sur cet appareil</b>, dans ce navigateur. Faites une sauvegarde de temps en temps (bouton « Sauvegarder » plus bas), surtout avant de changer de téléphone ou d'effacer les données du navigateur.</p>
   <div class="tiles" id="tiles"></div>
   <section class="card" style="margin-bottom:16px">
     <h2>Mes comptes</h2>
@@ -122,7 +130,7 @@ ul{list-style:none;margin:0;padding:0}
       <section class="card">
         <h2>Opérations du mois</h2>
         <ul id="list"></ul>
-        <div class="bar" style="margin-top:12px"><button id="csv">Copier en CSV</button><span id="status"></span></div>
+        <div class="bar" style="margin-top:12px"><button id="csv">Copier en CSV</button><button id="bak">Sauvegarder</button><button id="rst">Restaurer</button><input id="rstf" type="file" accept="application/json,.json" hidden><span id="status"></span></div>
       </section>
     </div>
     <div class="col">
@@ -273,9 +281,28 @@ $('csv').onclick=async()=>{
   const rows=['date,type,compte,devise,categorie,montant,note',...st.tx.filter(t=>monthOf(t)===st.month).map(t=>[t.date,t.type==='inc'?'revenu':t.type==='trf'?'virement':'depense',q(nm(t.acc)),curOf(t.acc),q(t.cat),t.amount,q(t.note||'')].join(','))];
   try{await navigator.clipboard.writeText(rows.join('\n'));$('status').textContent='CSV copié.'}catch(e){$('status').textContent='Copie impossible dans ce contexte.'}};
 
+$('bak').onclick=()=>{
+  const blob=new Blob([JSON.stringify({v:1,exported:new Date().toISOString(),cfg:st.cfg,tx:st.tx},null,1)],{type:'application/json'});
+  const a=el('a',{href:URL.createObjectURL(blob),download:'budget-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json'});
+  document.body.append(a);a.click();a.remove();$('status').textContent='Sauvegarde téléchargée.'};
+$('rst').onclick=()=>$('rstf').click();
+$('rstf').onchange=async()=>{
+  const f=$('rstf').files[0];$('rstf').value='';if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());
+    if(!d||d.v!==1||!Array.isArray(d.tx)||typeof d.cfg!=='object')throw 0;
+    const ok=d.tx.filter(t=>t&&['inc','exp','trf'].includes(t.type)&&Number.isFinite(+t.amount)&&/^\d{4}-\d{2}-\d{2}$/.test(t.date)&&typeof t.id==='string').map(t=>{
+      const o={id:t.id,type:t.type,amount:+t.amount,date:t.date,acc:String(t.acc||''),cat:String(t.cat||'Autres').slice(0,40),note:String(t.note||'').slice(0,80)};
+      if(t.to)o.to=String(t.to);if(t.amountTo!=null&&Number.isFinite(+t.amountTo))o.amountTo=+t.amountTo;return o});
+    st.tx.forEach(t=>store.del(t.id));
+    st.tx=ok;ok.forEach(t=>store.put(t));
+    st.cfg={cur:'USD',rate:2800,budgets:{},accounts:[],...d.cfg};store.saveCfg(st.cfg);
+    $('status').textContent='Sauvegarde restaurée : '+ok.length+' opérations.';render();
+  }catch(e){$('status').textContent='Fichier de sauvegarde invalide.'}};
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{
   $('date').value=new Date().toISOString().slice(0,10);fillProv();fillCats();render();
-  await initStore();
+  await initStore();$('local').hidden=store.mode!=='local';
   store.watch(tx=>{st.tx=tx;render()},c=>{st.cfg={cur:'USD',rate:2800,budgets:{},accounts:[],...c};render()});
 })();
 </script>
