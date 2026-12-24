@@ -29,6 +29,9 @@ L'application est une PWA : depuis Chrome ou Safari, « Ajouter à l'écran d'ac
 
 ### Sauvegarde des données
 
+Trois façons de garder ses données : un fichier JSON, un fichier chiffré par phrase secrète, ou le dossier caché de l'application dans Google Drive (voir [docs/GOOGLE-DRIVE.md](docs/GOOGLE-DRIVE.md) pour l'activer). Toute restauration peut être annulée.
+
+
 Les données sont enregistrées dans le navigateur de l'appareil. Les boutons **Sauvegarder** et **Restaurer** exportent et réimportent un fichier JSON ; ce fichier sert aussi à passer d'un appareil à un autre.
 
 ## Licence
@@ -42,6 +45,10 @@ Code publié sous licence [MIT](LICENSE) : vous pouvez l'utiliser, le modifier e
 | `index.html` | Interface et affichage |
 | `lib.js` | Logique pure : soldes, conversions, validation, migrations, format de sauvegarde |
 | `storage.js` | Stockage local : IndexedDB, avec repli sur localStorage puis sur la mémoire |
+| `crypto.js` | Chiffrement des sauvegardes par phrase secrète (PBKDF2 + AES-GCM) |
+| `drive.js` | Client Google Drive limité au dossier caché de l'application |
+| `config.js` | Configuration publique (identifiant Google) |
+| `confidentialite.html` | Politique de confidentialité (FR/EN) |
 | `sw.js`, `manifest.webmanifest` | Installation sur téléphone et mode hors ligne |
 | `test/` | Tests unitaires (`lib.test.js`) et tests de bout en bout dans un navigateur (`e2e.test.js`) |
 
