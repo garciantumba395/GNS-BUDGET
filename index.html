@@ -82,7 +82,8 @@ ul{list-style:none;margin:0;padding:0}
       <button id="prev" aria-label="Mois précédent">‹</button>
       <input id="month" type="month" style="width:auto" aria-label="Mois affiché">
       <button id="next" aria-label="Mois suivant">›</button>
-      <select id="cur" style="width:auto" aria-label="Devise"><option>USD</option><option>CDF</option><option>EUR</option></select>
+      <select id="cur" style="width:auto" aria-label="Devise d'affichage des totaux"><option>USD</option><option>CDF</option></select>
+      <label style="flex-direction:row;align-items:center;gap:6px">1 USD =<input id="rate" type="number" min="1" step="any" style="width:90px" aria-label="Taux : francs congolais pour 1 dollar"> CDF</label>
     </div>
   </header>
   <div class="tiles" id="tiles"></div>
@@ -90,6 +91,7 @@ ul{list-style:none;margin:0;padding:0}
     <h2>Mes comptes</h2>
     <div class="accs" id="accs"></div>
     <form id="af">
+      <label>Devise<select id="acur"><option>USD</option><option>CDF</option></select></label>
       <label>Type<select id="akind"><option>Banque</option><option>Mobile money</option><option>Espèces</option></select></label>
       <label>Opérateur<select id="aprov"></select></label>
       <label>Nom du compte<input id="aname" type="text" maxlength="40" placeholder="Ex. Rawbank courant"></label>
@@ -107,10 +109,11 @@ ul{list-style:none;margin:0;padding:0}
             <button type="button" id="tInc" aria-pressed="false">Revenu</button>
             <button type="button" id="tTrf" aria-pressed="false">Virement</button>
           </div>
-          <label>Montant<input id="amount" type="number" step="0.01" min="0" required inputmode="decimal"></label>
+          <label><span id="amtLbl">Montant</span><input id="amount" type="number" step="0.01" min="0" required inputmode="decimal"></label>
           <label>Date<input id="date" type="date" required></label>
           <label class="full">Compte<select id="acc"></select></label>
           <label class="full" id="toWrap" hidden>Vers le compte<select id="to"></select></label>
+          <label class="full" id="toAmtWrap" hidden><span id="toAmtLbl">Montant reçu</span><input id="toAmt" type="number" step="0.01" min="0" inputmode="decimal"></label>
           <label class="full" id="catWrap">Catégorie<select id="cat"></select></label>
           <label class="full">Note<input id="note" type="text" maxlength="80" placeholder="Ex. courses du marché"></label>
           <button class="primary full" type="submit">Ajouter</button>
@@ -124,7 +127,7 @@ ul{list-style:none;margin:0;padding:0}
     </div>
     <div class="col">
       <section class="card">
-        <h2>Budgets par catégorie</h2>
+        <h2>Budgets par catégorie <small id="bcur" style="color:var(--muted);font-family:var(--body);font-weight:400"></small></h2>
         <div id="budgets"></div>
       </section>
       <section class="card">
@@ -139,7 +142,7 @@ ul{list-style:none;margin:0;padding:0}
 const EXP=['Logement','Alimentation','Transport','Santé','Loisirs','Abonnements','Éducation','Autres'];
 const INC=['Salaire','Activité','Autres revenus'];
 const $=i=>document.getElementById(i);
-const st={tx:[],cfg:{cur:'USD',budgets:{},accounts:[]},month:new Date().toISOString().slice(0,7),type:'exp'};
+const st={tx:[],cfg:{cur:'USD',rate:2800,budgets:{},accounts:[]},month:new Date().toISOString().slice(0,7),type:'exp'};
 let store;
 
 /* Stockage : db privée si disponible, sinon localStorage */
@@ -163,17 +166,28 @@ async function initStore(){
       saveCfg:c=>s('bud-cfg',c)};
   }
 }
-const fmt=n=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:st.cfg.cur||'USD',maximumFractionDigits:st.cfg.cur==='CDF'?0:2}).format(n);
+const fmtC=(n,c)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:c,maximumFractionDigits:c==='CDF'?0:2}).format(n);
+const dcur=()=>st.cfg.cur==='CDF'?'CDF':'USD';
+const fmt=n=>fmtC(n,dcur());
+const rate=()=>+st.cfg.rate>0?+st.cfg.rate:2800;
+const conv=(n,f,t)=>f===t?n:(f==='USD'?n*rate():n/rate());
+const curOf=id=>{const a=(st.cfg.accounts||[]).find(x=>x.id===id);return a?(a.cur||dcur()):dcur()};
+let toEdited=false;
 const monthOf=t=>t.date.slice(0,7);
 const shift=(m,d)=>{const [y,mo]=m.split('-').map(Number);const x=new Date(Date.UTC(y,mo-1+d,1));return x.toISOString().slice(0,7)};
-const sum=a=>a.reduce((s,t)=>s+t.amount,0);
+const sum=a=>a.reduce((s,t)=>s+conv(t.amount,curOf(t.acc),dcur()),0);
 function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});kids.forEach(k=>e.append(k));return e}
 
 const PROV={'Banque':['Rawbank','Equity BCDC','TMB','Ecobank','Access Bank','Autre banque'],'Mobile money':['M-Pesa','Airtel Money','Orange Money','Africell Money','Autre opérateur'],'Espèces':['Portefeuille']};
 const CLS={'Banque':'bk','Mobile money':'mm','Espèces':'cs'};
 const accs=()=>st.cfg.accounts||[];
-function flow(a){return st.tx.reduce((n,t)=>n+(t.acc===a.id?(t.type==='inc'?t.amount:-t.amount):0)+(t.type==='trf'&&t.to===a.id?t.amount:0),0)}
+function flow(a){return st.tx.reduce((n,t)=>n+(t.acc===a.id?(t.type==='inc'?t.amount:-t.amount):0)+(t.type==='trf'&&t.to===a.id?(t.amountTo??t.amount):0),0)}
 const bal=a=>(+a.balance||0)+flow(a);
+function updTx(){const c=curOf($('acc').value),c2=curOf($('to').value);
+  $('amtLbl').textContent='Montant ('+c+')';
+  const diff=st.type==='trf'&&accs().length>1&&c2!==c;$('toAmtWrap').hidden=!diff;
+  if(diff){$('toAmtLbl').textContent='Montant reçu ('+c2+')';
+    if(!toEdited){const a=+$('amount').value;$('toAmt').value=a?conv(a,c,c2).toFixed(c2==='CDF'?0:2):''}}}
 function fillProv(){$('aprov').replaceChildren(...PROV[$('akind').value].map(c=>el('option',{textContent:c})))}
 function fillAcc(){const opts=()=>accs().map(a=>el('option',{value:a.id,textContent:a.name}));
   const k=$('acc').value,k2=$('to').value;
@@ -187,11 +201,11 @@ function renderAccs(){
     const del=el('button',{className:'ghost',textContent:'Supprimer le compte'});
     del.onclick=()=>{if(st.tx.some(t=>t.acc===a.id||t.to===a.id)){$('status').textContent='Impossible : des opérations utilisent le compte '+a.name+'.';return}
       st.cfg.accounts=accs().filter(x=>x.id!==a.id);store.saveCfg(st.cfg);render()};
-    return el('div',{className:'acc '+(CLS[a.kind]||'')},el('span',{className:'kind',textContent:a.kind+(a.provider&&a.provider!==a.name?' · '+a.provider:'')}),
-      el('b',{textContent:a.name}),el('b',{className:'bal',textContent:fmt(bal(a))}),
+    return el('div',{className:'acc '+(CLS[a.kind]||'')},el('span',{className:'kind',textContent:(a.cur||dcur())+' · '+a.kind+(a.provider&&a.provider!==a.name?' · '+a.provider:'')}),
+      el('b',{textContent:a.name}),el('b',{className:'bal',textContent:fmtC(bal(a),a.cur||dcur())}),
       el('label',{},'Corriger le solde',inp),del)});
   $('accs').replaceChildren(...(list.length?list:[el('div',{className:'empty',textContent:'Ajoutez vos comptes bancaires et mobile money avec leur solde actuel.'})]));
-  fillAcc();
+  fillAcc();updTx();
 }
 const nm=id=>(accs().find(a=>a.id===id)||{name:'Compte supprimé'}).name;
 function render(){
@@ -199,14 +213,14 @@ function render(){
   const mt=st.tx.filter(t=>monthOf(t)===st.month);
   const inc=sum(mt.filter(t=>t.type==='inc')), exp=sum(mt.filter(t=>t.type==='exp'));
   const totBud=Object.values(st.cfg.budgets||{}).reduce((s,v)=>s+(+v||0),0);
-  $('tiles').replaceChildren(...[['Total de mes comptes',fmt(accs().reduce((n,a)=>n+bal(a),0))],['Revenus',fmt(inc)],['Dépenses',fmt(exp)],['Solde du mois',fmt(inc-exp)],['Budget restant',totBud?fmt(totBud-exp):'—']]
+  $('tiles').replaceChildren(...[['Total de mes comptes',fmt(accs().reduce((n,a)=>n+conv(bal(a),a.cur||dcur(),dcur()),0))],['Revenus',fmt(inc)],['Dépenses',fmt(exp)],['Solde du mois',fmt(inc-exp)],['Budget restant',totBud?fmt(totBud-exp):'—']]
     .map(([a,b])=>{const t=el('div',{className:'tile'},el('small',{textContent:a}),el('b',{textContent:b}));return t}));
   const li=[...mt].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).map(t=>{
     const del=el('button',{className:'ghost',textContent:'Supprimer',title:'Supprimer cette opération'});
     del.onclick=()=>{st.tx=st.tx.filter(x=>x.id!==t.id);store.del(t.id);render()};
     return el('li',{className:'tx'},
       el('div',{},el('b',{textContent:t.type==='trf'?'Virement : '+nm(t.acc)+' → '+nm(t.to):t.cat}),el('small',{textContent:t.date.split('-').reverse().join('/')+(t.type!=='trf'&&t.acc?' · '+nm(t.acc):'')+(t.note?' · '+t.note:'')})),
-      el('span',{className:'amt '+t.type,textContent:(t.type==='inc'?'+':t.type==='exp'?'−':'')+fmt(t.amount)}),del)});
+      el('span',{className:'amt '+t.type,textContent:(t.type==='inc'?'+':t.type==='exp'?'−':'')+fmtC(t.amount,curOf(t.acc))+(t.type==='trf'&&t.amountTo!=null&&curOf(t.to)!==curOf(t.acc)?' → '+fmtC(t.amountTo,curOf(t.to)):'')}),del)});
   $('list').replaceChildren(...(li.length?li:[el('li',{className:'empty',textContent:'Aucune opération ce mois-ci.'})]));
   // budgets
   $('budgets').replaceChildren(...EXP.map(c=>{
@@ -228,10 +242,10 @@ function render(){
   data.forEach((d,k)=>{const x=k*66+8;
     [[d.i,'var(--good)',0],[d.e,'var(--bad)',26]].forEach(([v,c,o])=>{const h=v/max*100;svg.append(ns('rect',{x:x+o,y:120-h,width:24,height:Math.max(h,v?2:0),rx:3,fill:c}))});
     const tx=ns('text',{x:x+25,y:138,'text-anchor':'middle'});tx.textContent=new Date(d.m+'-01T12:00').toLocaleDateString('fr-FR',{month:'short'});svg.append(tx)});
-  $('month').value=st.month;$('cur').value=st.cfg.cur||'USD';
+  $('month').value=st.month;$('cur').value=dcur();$('bcur').textContent='en '+dcur();if(document.activeElement!==$('rate'))$('rate').value=rate();
 }
 function fillCats(){$('cat').replaceChildren(...(st.type==='exp'?EXP:INC).map(c=>el('option',{textContent:c})));
-  $('catWrap').hidden=st.type==='trf';$('toWrap').hidden=st.type!=='trf';$('tTrf').setAttribute('aria-pressed',st.type==='trf');
+  $('catWrap').hidden=st.type==='trf';$('toWrap').hidden=st.type!=='trf';$('tTrf').setAttribute('aria-pressed',st.type==='trf');updTx();
   $('tExp').setAttribute('aria-pressed',st.type==='exp');$('tInc').setAttribute('aria-pressed',st.type==='inc')}
 
 $('tExp').onclick=()=>{st.type='exp';fillCats()};
@@ -239,28 +253,30 @@ $('tInc').onclick=()=>{st.type='inc';fillCats()};
 $('tTrf').onclick=()=>{st.type='trf';fillCats()};
 $('akind').onchange=fillProv;
 $('af').onsubmit=e=>{e.preventDefault();const kind=$('akind').value,provider=$('aprov').value;
-  const a={id:Date.now().toString(36)+Math.random().toString(36).slice(2,4),kind,provider,name:$('aname').value.trim()||provider,balance:+$('abal').value||0};
+  const a={id:Date.now().toString(36)+Math.random().toString(36).slice(2,4),kind,provider,name:$('aname').value.trim()||provider,balance:+$('abal').value||0,cur:$('acur').value};
   st.cfg.accounts=[...accs(),a];store.saveCfg(st.cfg);$('aname').value='';$('abal').value='';render()};
 $('f').onsubmit=e=>{e.preventDefault();
   const amount=Math.abs(+$('amount').value);if(!amount)return;
   if(!accs().length){$('status').textContent='Ajoutez d\'abord un compte.';return}
   if(st.type==='trf'&&$('acc').value===$('to').value){$('status').textContent='Choisissez deux comptes différents.';return}
   const t={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),type:st.type,amount,date:$('date').value,acc:$('acc').value,cat:st.type==='trf'?'Virement':$('cat').value,note:$('note').value.trim()};
-  if(st.type==='trf')t.to=$('to').value;
-  st.tx.push(t);store.put(t);st.month=monthOf(t);$('amount').value='';$('note').value='';render()};
+  if(st.type==='trf'){t.to=$('to').value;const c1=curOf(t.acc),c2=curOf(t.to);if(c1!==c2)t.amountTo=Math.abs(+$('toAmt').value)||conv(amount,c1,c2)}
+  st.tx.push(t);store.put(t);st.month=monthOf(t);$('amount').value='';$('note').value='';$('toAmt').value='';toEdited=false;render()};
 $('month').onchange=()=>{if($('month').value){st.month=$('month').value;render()}};
 $('prev').onclick=()=>{st.month=shift(st.month,-1);render()};
 $('next').onclick=()=>{st.month=shift(st.month,1);render()};
+$('acc').onchange=updTx;$('to').onchange=updTx;$('amount').oninput=updTx;$('toAmt').oninput=()=>{toEdited=true};
+$('rate').onchange=()=>{const r=+$('rate').value;if(r>0){st.cfg.rate=r;store.saveCfg(st.cfg);render()}};
 $('cur').onchange=()=>{st.cfg.cur=$('cur').value;store.saveCfg(st.cfg);render()};
 $('csv').onclick=async()=>{
   const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
-  const rows=['date,type,compte,categorie,montant,note',...st.tx.filter(t=>monthOf(t)===st.month).map(t=>[t.date,t.type==='inc'?'revenu':t.type==='trf'?'virement':'depense',q(nm(t.acc)),q(t.cat),t.amount,q(t.note||'')].join(','))];
+  const rows=['date,type,compte,devise,categorie,montant,note',...st.tx.filter(t=>monthOf(t)===st.month).map(t=>[t.date,t.type==='inc'?'revenu':t.type==='trf'?'virement':'depense',q(nm(t.acc)),curOf(t.acc),q(t.cat),t.amount,q(t.note||'')].join(','))];
   try{await navigator.clipboard.writeText(rows.join('\n'));$('status').textContent='CSV copié.'}catch(e){$('status').textContent='Copie impossible dans ce contexte.'}};
 
 (async()=>{
   $('date').value=new Date().toISOString().slice(0,10);fillProv();fillCats();render();
   await initStore();
-  store.watch(tx=>{st.tx=tx;render()},c=>{st.cfg={cur:'USD',budgets:{},accounts:[],...c};render()});
+  store.watch(tx=>{st.tx=tx;render()},c=>{st.cfg={cur:'USD',rate:2800,budgets:{},accounts:[],...c};render()});
 })();
 </script>
 </body>
