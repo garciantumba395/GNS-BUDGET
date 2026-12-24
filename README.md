@@ -34,3 +34,31 @@ Les données sont enregistrées dans le navigateur de l'appareil. Les boutons **
 ## Licence
 
 Code publié sous licence [MIT](LICENSE) : vous pouvez l'utiliser, le modifier et le redistribuer librement, en conservant la mention de copyright. Les contributions sont les bienvenues via les issues et les pull requests.
+
+## Développement
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | Interface et affichage |
+| `lib.js` | Logique pure : soldes, conversions, validation, migrations, format de sauvegarde |
+| `storage.js` | Stockage local : IndexedDB, avec repli sur localStorage puis sur la mémoire |
+| `sw.js`, `manifest.webmanifest` | Installation sur téléphone et mode hors ligne |
+| `test/` | Tests unitaires (`lib.test.js`) et tests de bout en bout dans un navigateur (`e2e.test.js`) |
+
+```bash
+npm install
+npx playwright install chromium
+npm test
+```
+
+Les tests tournent aussi sur GitHub à chaque pull request (`.github/workflows/test.yml`).
+
+### Format des données et migrations
+
+Les données enregistrées portent un numéro de version (`SCHEMA` dans `lib.js`). Pour changer leur format :
+
+1. incrémenter `SCHEMA` ;
+2. ajouter dans `MIGRATIONS` la fonction qui convertit la version précédente (clé = version de départ) ;
+3. ajouter un test dans `test/lib.test.js` avec des données de l'ancienne version.
+
+Les anciennes données et les anciens fichiers de sauvegarde sont migrés automatiquement. Des données plus récentes que l'application sont refusées au lieu d'être écrasées. Si le stockage du navigateur est indisponible, l'application l'indique dans le bandeau du haut.
