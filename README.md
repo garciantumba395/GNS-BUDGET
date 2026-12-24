@@ -1,4 +1,4 @@
-# GNS-BUDGET
+# GNS Budget
 
 Application web de suivi de budget : comptes bancaires et mobile money avec soldes,
 revenus, dépenses, virements entre comptes, budgets par catégorie et historique sur 6 mois.
@@ -30,3 +30,7 @@ L'application est une PWA : depuis Chrome ou Safari, « Ajouter à l'écran d'ac
 ### Sauvegarde des données
 
 Les données sont enregistrées dans le navigateur de l'appareil. Les boutons **Sauvegarder** et **Restaurer** exportent et réimportent un fichier JSON ; ce fichier sert aussi à passer d'un appareil à un autre.
+
+## Licence
+
+Code publié sous licence [MIT](LICENSE) : vous pouvez l'utiliser, le modifier et le redistribuer librement, en conservant la mention de copyright. Les contributions sont les bienvenues via les issues et les pull requests.
