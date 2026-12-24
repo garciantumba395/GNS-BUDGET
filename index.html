@@ -77,6 +77,12 @@ ul{list-style:none;margin:0;padding:0}
 .acc.mm{border-left:4px solid var(--warn)}.acc.bk{border-left:4px solid var(--accent)}.acc.cs{border-left:4px solid var(--muted)}
 #af{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end}
 .amt.trf{color:var(--muted)}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+#bk h3{font:600 15px var(--body);margin:16px 0 4px}
+#bk .bar{margin-top:10px}
+#bstatus,#dstate{color:var(--muted);font-size:13px}
+footer{margin-top:24px;color:var(--muted);font-size:13px;display:flex;gap:14px;flex-wrap:wrap}
+footer a{color:inherit}
 .empty{color:var(--muted);padding:8px 0}
 #status{color:var(--muted);font-size:13px}
 </style>
@@ -130,7 +136,7 @@ ul{list-style:none;margin:0;padding:0}
       <section class="card">
         <h2>Opérations du mois</h2>
         <ul id="list"></ul>
-        <div class="bar" style="margin-top:12px"><button id="csv">Copier en CSV</button><button id="bak">Sauvegarder</button><button id="rst">Restaurer</button><input id="rstf" type="file" accept="application/json,.json" hidden><span id="status"></span></div>
+        <div class="bar" style="margin-top:12px"><button id="csv">Copier en CSV</button><span id="status"></span></div>
       </section>
     </div>
     <div class="col">
@@ -143,11 +149,28 @@ ul{list-style:none;margin:0;padding:0}
         <svg class="hist" id="hist" viewBox="0 0 400 150" role="img" aria-label="Revenus et dépenses par mois"></svg>
         <div class="legend"><span><i class="dot" style="background:var(--good)"></i>Revenus</span><span><i class="dot" style="background:var(--bad)"></i>Dépenses</span></div>
       </section>
+      <section class="card" id="bk">
+        <h2>Sauvegarde</h2>
+        <div class="bar"><button id="bak">Sauvegarder dans un fichier</button><button id="rst">Restaurer un fichier</button><input id="rstf" type="file" accept="application/json,.json" hidden></div>
+        <label style="margin-top:12px">Phrase secrète (facultative)<input id="pass" type="password" autocomplete="off" placeholder="Pour chiffrer vos sauvegardes"></label>
+        <p class="hint">Avec une phrase secrète, les sauvegardes sont chiffrées sur votre appareil. Elle n'est enregistrée nulle part : si vous la perdez, une sauvegarde chiffrée ne peut plus être lue.</p>
+        <div id="drive" hidden>
+          <h3>Google Drive</h3>
+          <p class="hint" style="margin:0">L'application n'écrit que dans son propre dossier caché de votre Drive, et ne voit jamais vos autres fichiers.</p>
+          <p id="dstate" role="status">Non connecté.</p>
+          <div class="bar"><button id="dsave">Sauvegarder sur Drive</button><button id="drest">Restaurer depuis Drive</button><button id="dout" class="ghost" hidden>Se déconnecter</button></div>
+        </div>
+        <div class="bar"><span id="bstatus" role="status"></span><button id="undo" hidden></button></div>
+      </section>
     </div>
   </div>
+  <footer><a href="confidentialite.html">Confidentialité</a><a href="https://github.com/garciantumba395/GNS-BUDGET">Code source (licence MIT)</a></footer>
 </div>
+<script src="config.js"></script>
 <script src="lib.js"></script>
 <script src="storage.js"></script>
+<script src="crypto.js"></script>
+<script src="drive.js"></script>
 <script>
 const L=GNSLib;
 const EXP=['Logement','Alimentation','Transport','Santé','Loisirs','Abonnements','Éducation','Autres'];
@@ -156,7 +179,7 @@ const $=i=>document.getElementById(i);
 const st={tx:[],cfg:L.defaultCfg(),month:new Date().toISOString().slice(0,7),type:'exp'};
 let store=GNSStorage.memory();   // remplacé par le vrai stockage dès son ouverture
 const pending=new Set();
-function run(p){pending.add(p);p.catch(e=>{console.error(e);$('status').textContent='⚠ Enregistrement impossible : faites une sauvegarde et libérez de l\'espace.'}).finally(()=>pending.delete(p))}
+function run(p){const q=p.then(()=>scheduleDrive(),e=>{console.error(e);$('status').textContent='⚠ Enregistrement impossible : faites une sauvegarde et libérez de l\'espace.'}).finally(()=>pending.delete(q));pending.add(q)}
 window.gnsIdle=()=>Promise.allSettled([...pending]);
 const fmtC=(n,c)=>new Intl.NumberFormat('fr-FR',{style:'currency',currency:c,maximumFractionDigits:c==='CDF'?0:2}).format(n);
 const dcur=()=>L.displayCur(st.cfg);
@@ -265,21 +288,108 @@ $('csv').onclick=async()=>{
   const rows=['date,type,compte,devise,categorie,montant,note',...st.tx.filter(t=>monthOf(t)===st.month).map(t=>[t.date,t.type==='inc'?'revenu':t.type==='trf'?'virement':'depense',q(nm(t.acc)),curOf(t.acc),q(t.cat),t.amount,q(t.note||'')].join(','))];
   try{await navigator.clipboard.writeText(rows.join('\n'));$('status').textContent='CSV copié.'}catch(e){$('status').textContent='Copie impossible dans ce contexte.'}};
 
-$('bak').onclick=()=>{
-  const blob=new Blob([JSON.stringify(L.makeBackup(st.cfg,st.tx),null,1)],{type:'application/json'});
-  const a=el('a',{href:URL.createObjectURL(blob),download:'gns-budget-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json'});
-  document.body.append(a);a.click();a.remove();
-  run(store.setMeta('lastBackup',new Date().toISOString()).then(refreshBanner));
-  $('status').textContent='Sauvegarde téléchargée.'};
+/* ---------- Sauvegarde : fichier, chiffrement, Google Drive ---------- */
+const CFG=window.GNS_CONFIG||{};
+let undoSnap=null,token=null,tokenExp=0,tokenClient=null,pendingAuth=null,driveReady=false,overwriteOK=false,driveTimer=null;
+const bs=m=>{$('bstatus').textContent=m};
+const dstate=m=>{$('dstate').textContent=m};
+const errMsg=e=>({
+  'need-pass':'Cette sauvegarde est chiffrée : saisissez la phrase secrète puis recommencez.',
+  'bad-passphrase':'Phrase secrète incorrecte, ou fichier abîmé.',
+  'schema-too-new':'Cette sauvegarde vient d\'une version plus récente de l\'application.',
+  'invalid':'Fichier de sauvegarde invalide.',
+  'unauthorized':'Session Google expirée : cliquez de nouveau sur le bouton pour vous reconnecter.',
+  'gsi':'Impossible de charger la connexion Google : vérifiez votre connexion internet.',
+  'popup_closed':'Connexion Google annulée.','popup_failed_to_open':'Connexion Google annulée.','access_denied':'Accès à Google Drive refusé.',
+  'drive-403':'Google Drive a refusé l\'accès : autorisez l\'application à utiliser ses propres données.',
+}[e.message]||'Opération impossible ('+e.message+').');
+
+async function backupText(){
+  const text=JSON.stringify(L.makeBackup(st.cfg,st.tx),null,1),ph=$('pass').value;
+  return ph?JSON.stringify(await GNSCrypto.encrypt(text,ph)):text}
+async function readBackup(text){
+  let o;try{o=JSON.parse(text)}catch(e){throw new Error('invalid')}
+  if(GNSCrypto.isEncrypted(o)){const ph=$('pass').value;if(!ph)throw new Error('need-pass');text=await GNSCrypto.decrypt(o,ph)}
+  return L.parseBackup(text)}
+
+function showUndo(){$('undo').hidden=!undoSnap;if(undoSnap)$('undo').textContent='Annuler la restauration du '+new Date(undoSnap.at).toLocaleDateString('fr-FR')}
+async function applyRestore(d,label){
+  const snap={at:new Date().toISOString(),cfg:st.cfg,tx:st.tx};
+  await store.replaceAll(d);
+  st.cfg=d.cfg;st.tx=d.tx;undoSnap=snap;run(store.setMeta('undo',snap));showUndo();
+  bs(label+' : '+d.tx.length+' opérations, '+d.cfg.accounts.length+' comptes.');render()}
+$('undo').onclick=async()=>{
+  if(!undoSnap)return;
+  try{await store.replaceAll({cfg:undoSnap.cfg,tx:undoSnap.tx})}catch(e){bs('⚠ Annulation impossible.');return}
+  st.cfg=undoSnap.cfg;st.tx=undoSnap.tx;undoSnap=null;run(store.setMeta('undo',null));showUndo();bs('Restauration annulée.');render()};
+
+$('bak').onclick=async()=>{
+  try{
+    const blob=new Blob([await backupText()],{type:'application/json'});
+    const a=el('a',{href:URL.createObjectURL(blob),download:'gns-budget-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json'});
+    document.body.append(a);a.click();a.remove();
+    run(store.setMeta('lastBackup',new Date().toISOString()).then(refreshBanner));
+    bs($('pass').value?'Sauvegarde chiffrée téléchargée.':'Sauvegarde téléchargée.')
+  }catch(e){bs(errMsg(e))}};
 $('rst').onclick=()=>$('rstf').click();
 $('rstf').onchange=async()=>{
   const f=$('rstf').files[0];$('rstf').value='';if(!f)return;
-  let d;
-  try{d=L.parseBackup(await f.text())}
-  catch(e){$('status').textContent=e.message==='schema-too-new'?'Cette sauvegarde vient d\'une version plus récente de l\'application.':'Fichier de sauvegarde invalide.';return}
-  try{await store.replaceAll(d)}catch(e){console.error(e);$('status').textContent='⚠ Restauration impossible : rien n\'a été modifié.';return}
-  st.cfg=d.cfg;st.tx=d.tx;
-  $('status').textContent='Sauvegarde restaurée : '+d.tx.length+' opérations, '+d.cfg.accounts.length+' comptes.';render()};
+  try{await applyRestore(await readBackup(await f.text()),'Sauvegarde restaurée')}catch(e){bs(errMsg(e))}};
+
+/* Google Drive : connexion à la demande (le script Google n'est chargé qu'au premier clic). */
+if(CFG.googleClientId)$('drive').hidden=false;
+const tokenOk=()=>!!token&&Date.now()<tokenExp;
+const drv=GNSDrive.create({fetchFn:(...a)=>fetch(...a),getToken:()=>{if(!tokenOk())throw new Error('unauthorized');return token}});
+function loadGsi(){return new Promise((res,rej)=>{
+  if(window.google&&google.accounts&&google.accounts.oauth2)return res();
+  const s=el('script',{src:'https://accounts.google.com/gsi/client',async:true});
+  s.onload=()=>res();s.onerror=()=>rej(new Error('gsi'));document.head.append(s)})}
+async function connect(){
+  await loadGsi();
+  return new Promise((res,rej)=>{
+    pendingAuth={res,rej};
+    tokenClient=tokenClient||google.accounts.oauth2.initTokenClient({
+      client_id:CFG.googleClientId,scope:'https://www.googleapis.com/auth/drive.appdata',
+      callback:r=>{const p=pendingAuth;pendingAuth=null;if(!p)return;
+        if(r.error)return p.rej(new Error(r.error));
+        token=r.access_token;tokenExp=Date.now()+((+r.expires_in||3600)-60)*1000;$('dout').hidden=false;dstate('Connecté à Google Drive.');p.res()},
+      error_callback:e=>{const p=pendingAuth;pendingAuth=null;if(p)p.rej(new Error(e&&e.type||'popup_closed'))}});
+    tokenClient.requestAccessToken()})}
+const ensureToken=async()=>{if(!tokenOk())await connect()};
+const dateFr=iso=>new Date(iso).toLocaleDateString('fr-FR');
+
+async function driveSave(auto){
+  if(!st.cfg.accounts.length&&!st.tx.length){bs('Rien à sauvegarder : ajoutez d\'abord un compte.');return}
+  try{
+    if(!auto)await ensureToken();
+    if(!auto&&!driveReady&&!overwriteOK){
+      const f=await drv.find();
+      if(f){overwriteOK=true;bs('Une sauvegarde Drive du '+dateFr(f.modifiedTime)+' existe déjà. Cliquez de nouveau pour la remplacer, ou restaurez-la d\'abord.');return}
+    }
+    await drv.upload(await backupText());
+    driveReady=true;const now=new Date().toISOString();
+    run(store.setMeta('lastBackup',now).then(refreshBanner));
+    dstate('Connecté. Dernière sauvegarde Drive : '+new Date(now).toLocaleString('fr-FR')+'.');
+    if(!auto)bs('Sauvegarde envoyée sur Google Drive'+($('pass').value?' (chiffrée).':'.'));
+  }catch(e){
+    if(e.message==='unauthorized'){token=null;$('dout').hidden=true;dstate('Session Google expirée.')}
+    if(!auto||e.message!=='unauthorized')bs(errMsg(e))}}
+function scheduleDrive(){
+  if(!driveReady||!tokenOk())return;
+  clearTimeout(driveTimer);driveTimer=setTimeout(()=>driveSave(true),CFG.autoDelayMs!=null?CFG.autoDelayMs:20000)}
+$('dsave').onclick=()=>driveSave(false);
+$('drest').onclick=async()=>{
+  try{
+    await ensureToken();
+    const r=await drv.download();
+    if(!r){bs('Aucune sauvegarde trouvée dans ce compte Google Drive.');return}
+    await applyRestore(await readBackup(r.text),'Sauvegarde Drive restaurée');
+    driveReady=true;dstate('Connecté. Sauvegarde restaurée (du '+dateFr(r.modifiedTime)+').');
+  }catch(e){if(e.message==='unauthorized'){token=null;$('dout').hidden=true}bs(errMsg(e))}};
+$('dout').onclick=()=>{
+  if(token&&window.google&&google.accounts&&google.accounts.oauth2)google.accounts.oauth2.revoke(token,()=>{});
+  token=null;driveReady=false;overwriteOK=false;clearTimeout(driveTimer);$('dout').hidden=true;dstate('Non connecté.');bs('Déconnecté de Google Drive.')};
+
 async function refreshBanner(){
   const p=await GNSStorage.persistence(),last=await store.getMeta('lastBackup');
   const t=[store.mode==='memory'?'⚠ Ce navigateur bloque l\'enregistrement : vos données seront perdues à la fermeture. Utilisez « Sauvegarder ».':'Vos données sont enregistrées sur cet appareil, dans ce navigateur.'];
@@ -293,6 +403,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.
   try{const d=await store.load();st.cfg=d.cfg;st.tx=d.tx}
   catch(e){console.error(e);store=GNSStorage.memory();
     $('status').textContent=e.message==='schema-too-new'?'Ces données viennent d\'une version plus récente de l\'application : rechargez la page.':'Lecture des données impossible.'}
+  try{const u=await store.getMeta('undo');if(u&&u.cfg){undoSnap=u;showUndo()}}catch(e){}
   render();refreshBanner();
 })();
 </script>

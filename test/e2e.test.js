@@ -109,7 +109,7 @@ test('sauvegarde puis restauration dans un navigateur vierge', async () => {
   const ctx2 = await browser.newContext(); const q = await open(ctx2);
   assert.equal(await q.locator('#accs .acc').count(), 0);
   await q.setInputFiles('#rstf', file);
-  await q.waitForFunction(() => /restaurée/.test(document.getElementById('status').textContent));
+  await q.waitForFunction(() => /restaurée/.test(document.getElementById('bstatus').textContent));
   await expectScenario(q);
   await q.reload(); await q.waitForFunction(() => document.getElementById('accs').children.length === 2);
   await expectScenario(q);
@@ -121,7 +121,7 @@ test('restauration d\'une ancienne sauvegarde (format v1, comptes sans devise)',
   const file = path.join(os.tmpdir(), 'gns-e2e-old-' + Date.now() + '.json');
   fs.writeFileSync(file, JSON.stringify({ v: 1, exported: '2026-12-24', cfg: { cur: 'USD', rate: 2800, budgets: {}, accounts: [{ id: 'a', kind: 'Banque', provider: 'Rawbank', name: 'Rawbank', balance: 250 }] }, tx: [] }));
   await p.setInputFiles('#rstf', file);
-  await p.waitForFunction(() => /restaurée/.test(document.getElementById('status').textContent));
+  await p.waitForFunction(() => /restaurée/.test(document.getElementById('bstatus').textContent));
   assert.match(flat(await p.innerText('#accs')), /250,00\$US/);
   await ctx.close(); fs.unlinkSync(file);
 });
@@ -132,7 +132,7 @@ test('un fichier invalide est refusé sans toucher aux données', async () => {
   const file = path.join(os.tmpdir(), 'gns-e2e-bad-' + Date.now() + '.json');
   fs.writeFileSync(file, '{"pas":"une sauvegarde"}');
   await p.setInputFiles('#rstf', file);
-  await p.waitForFunction(() => /invalide/.test(document.getElementById('status').textContent));
+  await p.waitForFunction(() => /invalide/.test(document.getElementById('bstatus').textContent));
   await expectScenario(p);
   await ctx.close(); fs.unlinkSync(file);
 });
@@ -145,5 +145,142 @@ test('l\'application s\'ouvre hors ligne', async () => {
   await ctx.setOffline(true);
   await p.reload(); await p.waitForFunction(() => document.getElementById('accs').children.length === 2);
   await expectScenario(p);
+  await ctx.close();
+});
+
+/* ---------- Sauvegarde Google Drive (Google et l'API Drive sont simulés) ---------- */
+
+const GSI_STUB = `window.google={accounts:{oauth2:{
+  initTokenClient:o=>({requestAccessToken:()=>setTimeout(()=>o.callback({access_token:'tok-1',expires_in:3600}),10)}),
+  revoke:(t,cb)=>{window.__revoked=t;if(cb)cb()}}}};`;
+
+function fakeDrive(initial) {
+  const d = { text: initial || null, writes: 0 };
+  d.handle = async route => {
+    const req = route.request(), url = req.url(), m = req.method();
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS' };
+    const reply = (status, body) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+    if (m === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (req.headers().authorization !== 'Bearer tok-1') return reply(401, {});
+    if (url.includes('uploadType=multipart')) { d.text = req.postData().split('\r\n\r\n')[2].split('\r\n--')[0]; d.writes++; return reply(200, { id: 'f1' }); }
+    if (url.includes('uploadType=media')) { d.text = req.postData(); d.writes++; return reply(200, { id: 'f1' }); }
+    if (url.includes('alt=media')) return reply(200, d.text);
+    return reply(200, { files: d.text ? [{ id: 'f1', modifiedTime: '2026-12-24T10:00:00Z' }] : [] });
+  };
+  return d;
+}
+
+async function openWithDrive(drive, config = "window.GNS_CONFIG={googleClientId:'test-client',autoDelayMs:200};") {
+  const ctx = await browser.newContext();
+  await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: config }));
+  await ctx.route('https://accounts.google.com/gsi/client', r => r.fulfill({ contentType: 'text/javascript', body: GSI_STUB }));
+  await ctx.route('https://www.googleapis.com/**', drive.handle);
+  const p = await open(ctx);
+  return { ctx, p };
+}
+const bstatus = (p, re) => p.waitForFunction(r => new RegExp(r).test(document.getElementById('bstatus').textContent), re.source);
+
+test('Drive : section masquée sans identifiant Google dans la configuration', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  assert.equal(await p.isVisible('#drive'), false);
+  await ctx.close();
+});
+
+test('Drive : sauvegarde puis restauration sur un autre appareil', async () => {
+  const drive = fakeDrive();
+  const a = await openWithDrive(drive);
+  assert.equal(await a.p.isVisible('#drive'), true);
+  await scenario(a.p);
+  await a.p.click('#dsave'); await bstatus(a.p, /envoyée sur Google Drive/);
+  assert.ok(drive.text.includes('Rawbank USD'));
+  assert.match(await a.p.innerText('#dstate'), /Dernière sauvegarde Drive/);
+
+  const b = await openWithDrive(drive);
+  assert.equal(await b.p.locator('#accs .acc').count(), 0);
+  await b.p.click('#drest'); await bstatus(b.p, /Drive restaurée/);
+  await expectScenario(b.p);
+  await a.ctx.close(); await b.ctx.close();
+});
+
+test('Drive : sauvegarde chiffrée, illisible sans la bonne phrase secrète', async () => {
+  const drive = fakeDrive();
+  const a = await openWithDrive(drive);
+  await scenario(a.p);
+  await a.p.fill('#pass', 'ma phrase');
+  await a.p.click('#dsave'); await bstatus(a.p, /chiffrée/);
+  assert.ok(!drive.text.includes('Rawbank'));
+  assert.equal(JSON.parse(drive.text).enc, 1);
+
+  const b = await openWithDrive(drive);
+  await b.p.click('#drest'); await bstatus(b.p, /chiffrée : saisissez/);
+  await b.p.fill('#pass', 'mauvaise'); await b.p.click('#drest'); await bstatus(b.p, /incorrecte/);
+  assert.equal(await b.p.locator('#accs .acc').count(), 0);
+  await b.p.fill('#pass', 'ma phrase'); await b.p.click('#drest'); await bstatus(b.p, /Drive restaurée/);
+  await expectScenario(b.p);
+  await a.ctx.close(); await b.ctx.close();
+});
+
+test('Drive : un état vide n\'écrase rien, une sauvegarde existante demande confirmation', async () => {
+  const drive = fakeDrive('{"ancienne":"sauvegarde"}');
+  const a = await openWithDrive(drive);
+  await a.p.click('#dsave'); await bstatus(a.p, /Rien à sauvegarder/);
+  assert.equal(drive.text, '{"ancienne":"sauvegarde"}');
+  await addAccount(a.p, { kind: 'Banque', prov: 'Rawbank', name: 'Neuf', bal: 1, cur: 'USD' });
+  await a.p.click('#dsave'); await bstatus(a.p, /existe déjà/);
+  assert.equal(drive.text, '{"ancienne":"sauvegarde"}');
+  await a.p.click('#dsave'); await bstatus(a.p, /envoyée/);
+  assert.ok(drive.text.includes('Neuf'));
+  await a.ctx.close();
+});
+
+test('Drive : les modifications suivantes sont envoyées automatiquement', async () => {
+  const drive = fakeDrive();
+  const a = await openWithDrive(drive);
+  await scenario(a.p);
+  await a.p.click('#dsave'); await bstatus(a.p, /envoyée/);
+  const before = drive.writes;
+  await addTx(a.p, { type: 'exp', acc: 'Rawbank USD', amount: 7, });
+  await a.p.waitForFunction(() => true);
+  const deadline = Date.now() + 5000;
+  while (drive.writes === before && Date.now() < deadline) await new Promise(r => setTimeout(r, 100));
+  assert.ok(drive.writes > before, 'aucune sauvegarde automatique reçue');
+  assert.equal(JSON.parse(drive.text).tx.length, 3);
+  await a.ctx.close();
+});
+
+test('Drive : se déconnecter révoque le jeton et arrête les envois', async () => {
+  const drive = fakeDrive();
+  const a = await openWithDrive(drive);
+  await scenario(a.p);
+  await a.p.click('#dsave'); await bstatus(a.p, /envoyée/);
+  await a.p.click('#dout');
+  assert.equal(await a.p.evaluate(() => window.__revoked), 'tok-1');
+  const w = drive.writes;
+  await addTx(a.p, { type: 'exp', acc: 'Rawbank USD', amount: 1 });
+  await new Promise(r => setTimeout(r, 800));
+  assert.equal(drive.writes, w);
+  await a.ctx.close();
+});
+
+test('restauration : annulation possible, même après rechargement', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await scenario(p);
+  const other = path.join(os.tmpdir(), 'gns-e2e-other-' + Date.now() + '.json');
+  fs.writeFileSync(other, JSON.stringify({ schema: 2, cfg: { cur: 'USD', rate: 2800, budgets: {}, accounts: [{ id: 'z', kind: 'Espèces', provider: 'Portefeuille', name: 'Autre', balance: 5, cur: 'USD' }] }, tx: [] }));
+  await p.setInputFiles('#rstf', other); await bstatus(p, /restaurée/);
+  assert.match(flat(await p.innerText('#accs')), /Autre/);
+  await p.reload(); await p.waitForSelector('#undo:not([hidden])');
+  await p.click('#undo'); await bstatus(p, /annulée/);
+  await expectScenario(p);
+  assert.equal(await p.isVisible('#undo'), false);
+  await ctx.close(); fs.unlinkSync(other);
+});
+
+test('page de confidentialité disponible et liée depuis l\'application', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await p.click('footer a[href="confidentialite.html"]');
+  await p.waitForURL(/confidentialite\.html$/);
+  assert.match(await p.innerText('main'), /ne collecte aucune donnée personnelle/);
+  assert.match(await p.innerText('main'), /Limited Use/);
   await ctx.close();
 });
