@@ -22,10 +22,16 @@ test.before(async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}/`;
   browser = await chromium.launch();
+  const nc = browser.newContext.bind(browser);   // français et Kinshasa par défaut, comme un utilisateur type
+  browser.newContext = (o = {}) => nc({ locale: 'fr-FR', timezoneId: 'Africa/Kinshasa', ...o });
 });
 test.after(async () => { await browser.close(); server.close(); });
 
-async function open(ctx, init) {
+async function skipOnboarding(p) {
+  if (!(await p.locator('#onb').isVisible())) return;
+  await p.fill('#oname', 'Test'); await p.fill('#obirth', '1990-01-01'); await p.click('#onbF1 button.primary'); await p.click('#onbSkip'); await idle(p);
+}
+async function open(ctx, init, opts = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -34,6 +40,7 @@ async function open(ctx, init) {
   await page.goto(base);
   await page.waitForFunction(() => document.getElementById('local').textContent.length > 0);
   page.errors = errors;
+  if (!opts.onboarding) await skipOnboarding(page);
   return page;
 }
 const idle = p => p.evaluate(() => window.gnsIdle());
@@ -48,9 +55,11 @@ async function addTx(p, { type, acc, amount, to }) {
   await p.fill('#amount', String(amount)); await p.click('#f button.primary');
   await idle(p);
 }
+async function setRate(p, cur, v) { await p.fill('#rate-' + cur, String(v)); await p.locator('#rate-' + cur).blur(); await idle(p); }
 async function scenario(p) {
-  await addAccount(p, { kind: 'Banque', prov: 'Rawbank', name: 'Rawbank USD', bal: 500, cur: 'USD' });
-  await addAccount(p, { kind: 'Mobile money', prov: 'M-Pesa', name: 'M-Pesa CDF', bal: 280000, cur: 'CDF' });
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 500, cur: 'USD' });
+  await addAccount(p, { kind: 'mobile', prov: 'M-Pesa', name: 'M-Pesa CDF', bal: 280000, cur: 'CDF' });
+  await setRate(p, 'CDF', 2800);
   await addTx(p, { type: 'exp', acc: 'M-Pesa CDF', amount: 5600 });
   await addTx(p, { type: 'trf', acc: 'Rawbank USD', to: 'M-Pesa CDF', amount: 100 });
 }
@@ -225,7 +234,7 @@ test('Drive : un état vide n\'écrase rien, une sauvegarde existante demande co
   const a = await openWithDrive(drive);
   await a.p.click('#dsave'); await bstatus(a.p, /Rien à sauvegarder/);
   assert.equal(drive.text, '{"ancienne":"sauvegarde"}');
-  await addAccount(a.p, { kind: 'Banque', prov: 'Rawbank', name: 'Neuf', bal: 1, cur: 'USD' });
+  await addAccount(a.p, { kind: 'bank', prov: 'Rawbank', name: 'Neuf', bal: 1, cur: 'USD' });
   await a.p.click('#dsave'); await bstatus(a.p, /existe déjà/);
   assert.equal(drive.text, '{"ancienne":"sauvegarde"}');
   await a.p.click('#dsave'); await bstatus(a.p, /envoyée/);
@@ -282,5 +291,183 @@ test('page de confidentialité disponible et liée depuis l\'application', async
   await p.waitForURL(/confidentialite\.html$/);
   assert.match(await p.innerText('main'), /ne collecte aucune donnée personnelle/);
   assert.match(await p.innerText('main'), /Limited Use/);
+  await ctx.close();
+});
+
+test('tableau de bord : répartition par catégorie, filtre interactif, par compte', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 500, cur: 'USD' });
+  await addAccount(p, { kind: 'mobile', prov: 'M-Pesa', name: 'M-Pesa CDF', bal: 280000, cur: 'CDF' });
+  await setRate(p, 'CDF', 2800);
+  await p.click('#tExp');
+  await p.selectOption('#acc', { label: 'Rawbank USD' }); await p.selectOption('#cat', 'food'); await p.fill('#amount', '30'); await p.click('#f button.primary'); await idle(p);
+  await p.selectOption('#acc', { label: 'M-Pesa CDF' }); await p.selectOption('#cat', 'food'); await p.fill('#amount', '5600'); await p.click('#f button.primary'); await idle(p);   // 2 $
+  await p.selectOption('#acc', { label: 'Rawbank USD' }); await p.selectOption('#cat', 'transport'); await p.fill('#amount', '8'); await p.click('#f button.primary'); await idle(p);
+  const legend = flat(await p.innerText('#legend'));
+  assert.match(legend, /Alimentation32,00\$US80%/);
+  assert.match(legend, /Transport8,00\$US20%/);
+  assert.match(flat(await p.innerText('#donutc')), /Totaldépensé40,00\$US/);
+  // cliquer une catégorie : détail au centre + liste filtrée
+  await p.click('#legend button:has-text("Transport")');
+  assert.match(flat(await p.innerText('#donutc')), /Transport8,00\$US20%desdépenses/);
+  assert.equal(await p.locator('#list li.tx').count(), 1);
+  assert.equal(await p.locator('#filt').isVisible(), true);
+  await p.click('#filtX');
+  assert.equal(await p.locator('#list li.tx').count(), 3);
+  // par compte
+  await p.click('#bySeg button[data-by="acc"]');
+  const byAcc = flat(await p.innerText('#legend'));
+  assert.match(byAcc, /RawbankUSD38,00\$US/); assert.match(byAcc, /M-PesaCDF2,00\$US/);
+  // période 12 mois, histogramme cliquable
+  await p.click('#perSeg button[data-p="12"]');
+  assert.equal(await p.locator('#hist g').count(), 12);
+  assert.match(flat(await p.innerText('#top')), /Alimentation/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('export des dépenses : détail et résumé CSV, sans injection de formule', async () => {
+  const ctx = await browser.newContext({ acceptDownloads: true }); const p = await open(ctx);
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 500, cur: 'USD' });
+  await p.click('#tExp'); await p.selectOption('#cat', 'food'); await p.fill('#amount', '12.5'); await p.fill('#note', '=HYPERLINK("http://x")'); await p.click('#f button.primary'); await idle(p);
+  const [d1] = await Promise.all([p.waitForEvent('download'), p.click('#expDetail')]);
+  assert.match(d1.suggestedFilename(), /^gns-budget-depenses-\d{4}-\d{2}\.csv$/);
+  const f1 = path.join(os.tmpdir(), 'gns-exp-' + Date.now() + '.csv'); await d1.saveAs(f1);
+  const csv = fs.readFileSync(f1, 'utf8');
+  assert.match(csv, /^\ufeffdate,compte,devise,categorie,montant,montant_USD,note/);
+  assert.match(csv, /Rawbank USD,USD,Alimentation,12.5,12.5,"'=HYPERLINK\(""http:\/\/x""\)"/);
+  const [d2] = await Promise.all([p.waitForEvent('download'), p.click('#expSum')]);
+  const f2 = path.join(os.tmpdir(), 'gns-sum-' + Date.now() + '.csv'); await d2.saveAs(f2);
+  const sum = fs.readFileSync(f2, 'utf8');
+  assert.match(sum, /Alimentation,12.5,100/); assert.match(sum, /TOTAL,12.5,100/);
+  fs.unlinkSync(f1); fs.unlinkSync(f2);
+  await ctx.close();
+});
+
+test('export : message clair quand il n\'y a aucune dépense', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await p.click('#expDetail');
+  assert.match(await p.innerText('#expStatus'), /Aucune dépense à exporter/);
+  await ctx.close();
+});
+
+test('langues : anglais depuis le navigateur, changement de langue mémorisé', async () => {
+  const ctx = await browser.newContext({ locale: 'en-US' }); const p = await open(ctx);
+  assert.match(await p.innerText('#dash h2'), /Dashboard/);
+  assert.equal(await p.getAttribute('html', 'lang'), 'en');
+  await p.selectOption('#lang', 'fr'); await idle(p);
+  assert.match(await p.innerText('#dash h2'), /Tableau de bord/);
+  await p.reload(); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
+  assert.match(await p.innerText('#dash h2'), /Tableau de bord/);
+  await ctx.close();
+});
+
+test('pays : le catalogue propose les opérateurs et devises du pays (Cameroun, franc CFA)', async () => {
+  const ctx = await browser.newContext({ timezoneId: 'Africa/Douala' }); const p = await open(ctx);
+  assert.equal(await p.inputValue('#country'), 'CM');
+  await p.selectOption('#akind', 'mobile');
+  const ops = await p.locator('#aprov option').allTextContents();
+  assert.ok(ops.includes('MTN MoMo') && ops.includes('Orange Money') && !ops.includes('M-Pesa'));
+  const curs = await p.locator('#acur option').allTextContents();
+  assert.equal(curs[0], 'XAF');
+  await p.selectOption('#acur', 'XAF'); await p.selectOption('#aprov', 'MTN MoMo');
+  await p.fill('#aname', 'MoMo'); await p.fill('#abal', '50000'); await p.click('#af button'); await idle(p);
+  assert.match(flat(await p.innerText('#accs')), /50000FCFA/);
+  // le franc CFA s'obtient depuis l'euro : un taux EUR suffit
+  await setRate(p, 'EUR', 0.92);
+  assert.equal(await p.locator('#rateWarn').isVisible(), false);
+  assert.match(flat(await p.innerText('#tiles')), /Totaldemescomptes\d/);
+  await ctx.close();
+});
+
+test('taux manquant : avertissement visible, aucun total inventé', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'R', bal: 500, cur: 'USD' });
+  await addAccount(p, { kind: 'mobile', prov: 'M-Pesa', name: 'M', bal: 280000, cur: 'CDF' });
+  assert.equal(await p.locator('#rateWarn').isVisible(), true);
+  assert.match(flat(await p.innerText('#tiles')), /Totaldemescomptes—/);
+  await setRate(p, 'CDF', 2800);
+  assert.equal(await p.locator('#rateWarn').isVisible(), false);
+  assert.match(flat(await p.innerText('#tiles')), /Totaldemescomptes600,00\$US/);
+  await ctx.close();
+});
+
+test('première utilisation : nom, date de naissance, sources d\'argent cumulées', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx, null, { onboarding: true });
+  assert.equal(await p.locator('#onb').isVisible(), true);
+  assert.equal(await p.evaluate(() => document.querySelector('.wrap').inert), true);
+  // validation : nom et date de naissance obligatoires
+  await p.click('#onbF1 button.primary');
+  assert.match(await p.innerText('#onbErr1'), /nom/);
+  await p.fill('#oname', 'Marie Ngoy'); await p.fill('#obirth', '2999-01-01'); await p.click('#onbF1 button.primary');
+  assert.match(await p.innerText('#onbErr1'), /date de naissance valide/);
+  await p.fill('#obirth', '1990-05-17'); await p.click('#onbF1 button.primary');
+  assert.equal(await p.locator('#onb2').isVisible(), true);
+  assert.equal(await p.isDisabled('#onbDone'), true);
+  // sources : banque (USD), mobile money (CDF), autre source (nom obligatoire)
+  await p.selectOption('#ocur', 'USD'); await p.selectOption('#okind', 'bank'); await p.selectOption('#oprov', 'Rawbank'); await p.fill('#oamt', '500'); await p.click('#onbF2 button.primary');
+  await p.selectOption('#ocur', 'CDF'); await p.selectOption('#okind', 'mobile'); await p.selectOption('#oprov', 'M-Pesa'); await p.fill('#oamt', '280000'); await p.click('#onbF2 button.primary');
+  await p.selectOption('#okind', 'other'); await p.fill('#oamt', '28000'); await p.click('#onbF2 button.primary');
+  assert.match(await p.innerText('#onbErr2'), /nom à cette source/);
+  await p.fill('#osrcname', 'Loyers'); await p.click('#onbF2 button.primary');
+  assert.equal(await p.locator('#osrc li').count(), 3);
+  assert.match(flat(await p.innerText('#otot')), /500,00\$US\+308000CDF/);
+  assert.equal(await p.isDisabled('#onbDone'), false);
+  await p.click('#onbDone'); await idle(p);
+  assert.equal(await p.locator('#onb').isVisible(), false);
+  assert.match(await p.innerText('#hello'), /Bonjour, Marie Ngoy/);
+  assert.equal(await p.locator('#accs .acc').count(), 3);
+  assert.match(flat(await p.innerText('#accs')), /AUTRESOURCEDEREVENUS/);
+  // cumul : 500 + 308 000 / 2 800 = 610 $
+  await setRate(p, 'CDF', 2800);
+  assert.match(flat(await p.innerText('#wTotal')), /610,00\$US/);
+  assert.match(flat(await p.innerText('#wSplit')), /500,00\$US\+308000CDF/);
+  const kinds = flat(await p.innerText('#wKinds'));
+  assert.match(kinds, /Banque500,00\$US/); assert.match(kinds, /Mobilemoney100,00\$US/); assert.match(kinds, /Autresourcederevenus10,00\$US/);
+  assert.match(flat(await p.innerText('#tiles')), /Totaldemescomptes610,00\$US/);
+  // mémorisé : plus d'assistant au rechargement
+  await p.reload(); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
+  assert.equal(await p.locator('#onb').isVisible(), false);
+  assert.match(await p.innerText('#hello'), /Marie Ngoy/);
+  assert.equal(await p.inputValue('#pbirth'), '1990-05-17');
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('première utilisation : restaurer une sauvegarde depuis l\'assistant (nouvel appareil)', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx, null, { onboarding: true });
+  const file = path.join(os.tmpdir(), 'gns-e2e-onb-' + Date.now() + '.json');
+  fs.writeFileSync(file, JSON.stringify({ app: 'gns-budget', schema: 3, exported: '2026-12-24', cfg: { cur: 'USD', rates: {}, budgets: {}, country: '', lang: 'fr', profile: { name: 'Ana', birth: '1990-01-01' }, onboarded: true, customCats: [], accounts: [{ id: 'a', kind: 'bank', provider: 'Rawbank', name: 'Rawbank', balance: 10, cur: 'USD' }] }, tx: [] }));
+  await p.setInputFiles('#rstf', file);
+  await p.waitForFunction(() => document.getElementById('onb').hidden);
+  assert.match(await p.innerText('#hello'), /Ana/);
+  assert.match(flat(await p.innerText('#accs')), /10,00\$US/);
+  await ctx.close(); fs.unlinkSync(file);
+});
+
+test('dépense absente de la liste : saisir son nom et son montant', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 100, cur: 'USD' });
+  await p.click('#tExp');
+  await p.selectOption('#cat', '__new');
+  assert.equal(await p.locator('#newCatWrap').isVisible(), true);
+  await p.fill('#amount', '15'); await p.click('#f button.primary');
+  assert.match(await p.innerText('#status'), /nom de la dépense/);
+  await p.fill('#newCat', '  Coiffure  '); await p.click('#f button.primary'); await idle(p);
+  assert.match(await p.innerText('#list'), /Coiffure/);
+  assert.match(flat(await p.innerText('#list')), /−15,00\$US/);
+  assert.ok((await p.locator('#cat option').allTextContents()).includes('Coiffure'));
+  assert.match(await p.innerText('#budgets'), /Coiffure/);
+  assert.match(flat(await p.innerText('#legend')), /Coiffure15,00\$US100%/);
+  // même nom, autre casse : réutilisé ; nom d'une catégorie prédéfinie : on la retrouve
+  await p.selectOption('#cat', '__new'); await p.fill('#amount', '5'); await p.fill('#newCat', 'coiffure'); await p.click('#f button.primary'); await idle(p);
+  await p.selectOption('#cat', '__new'); await p.fill('#amount', '7'); await p.fill('#newCat', 'alimentation'); await p.click('#f button.primary'); await idle(p);
+  const opts = await p.locator('#cat option').allTextContents();
+  assert.equal(opts.filter(o => /coiffure/i.test(o)).length, 1);
+  assert.equal(opts.filter(o => /alimentation/i.test(o)).length, 1);
+  assert.match(flat(await p.innerText('#legend')), /Coiffure20,00\$US74%/);
+  assert.match(flat(await p.innerText('#legend')), /Alimentation7,00\$US26%/);
+  await p.reload(); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
+  assert.ok((await p.locator('#cat option').allTextContents()).includes('Coiffure'));
   await ctx.close();
 });

@@ -1,6 +1,6 @@
 // Réseau d'abord, cache en secours : l'application s'ouvre hors ligne et se met à jour dès qu'il y a du réseau.
-const CACHE = 'gns-budget-v3';
-const FILES = ['./', 'index.html', 'config.js', 'lib.js', 'storage.js', 'crypto.js', 'drive.js', 'confidentialite.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'gns-budget-v4';
+const FILES = ['./', 'index.html', 'config.js', 'lib.js', 'catalog.js', 'i18n.js', 'storage.js', 'crypto.js', 'drive.js', 'confidentialite.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo-mark.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
