@@ -1,6 +1,6 @@
 {
-  "name": "Mon budget",
-  "short_name": "Budget",
+  "name": "GNS Budget",
+  "short_name": "GNS Budget",
   "description": "Suivez vos comptes bancaires et mobile money, vos dépenses et vos budgets.",
   "lang": "fr",
   "start_url": "./",
