@@ -1,7 +1,7 @@
 /* Catalogue régional : pays, devises, banques et opérateurs mobile money.
    Données pures, à compléter par région (voir docs/CONTRIBUER.md). Les noms de marque ne se traduisent pas.
    Une liste qui n'est pas exhaustive reste utilisable : le formulaire propose toujours « autre » et un nom libre.
-   ⚠ Ces listes sont à vérifier auprès de sources actuelles avant de les considérer comme complètes. */
+   Vérification : voir docs/SOURCES-CATALOGUE.md (source et date par entrée ; ce qui n'est pas confirmé reste hors catalogue). */
 (function (root) {
   'use strict';
 
@@ -9,25 +9,25 @@
     CD: {
       fr: 'RD Congo', en: 'DR Congo', lang: 'fr', cur: ['CDF', 'USD'],
       tz: ['Africa/Kinshasa', 'Africa/Lubumbashi'],
-      banks: ['Rawbank', 'Equity BCDC', 'TMB', 'Ecobank', 'Access Bank', 'Afriland First Bank'],
-      mobile: ['M-Pesa', 'Airtel Money', 'Orange Money', 'Africell Money'],
+      banks: ['Rawbank', 'Equity BCDC', 'TMB', 'Ecobank', 'Access Bank', 'Afriland First Bank', 'BGFIBank', 'Standard Bank', 'UBA', 'Bank of Africa'],
+      mobile: ['M-Pesa', 'Airtel Money', 'Orange Money', 'Afrimoney'],
     },
     CG: {
-      fr: 'Congo-Brazzaville', en: 'Republic of the Congo', lang: 'fr', cur: ['XAF', 'EUR'],
+      fr: 'Congo-Brazzaville', en: 'Republic of the Congo', lang: 'fr', cur: ['XAF'],
       tz: ['Africa/Brazzaville'],
-      banks: ['LCB Bank', 'BGFIBank', 'Ecobank', 'UBA'],
+      banks: ['LCB Bank', 'BGFIBank', 'Crédit du Congo', 'Ecobank', 'UBA'],
       mobile: ['MTN MoMo', 'Airtel Money'],
     },
     CM: {
-      fr: 'Cameroun', en: 'Cameroon', lang: 'fr', cur: ['XAF', 'EUR'],
+      fr: 'Cameroun', en: 'Cameroon', lang: 'fr', cur: ['XAF'],
       tz: ['Africa/Douala'],
-      banks: ['Afriland First Bank', 'Ecobank', 'UBA', 'Société Générale Cameroun', 'BICEC'],
-      mobile: ['MTN MoMo', 'Orange Money', 'Express Union Mobile'],
+      banks: ['Afriland First Bank', 'Ecobank', 'UBA', 'General Bank of Cameroon', 'BICEC', 'SCB Cameroun'],
+      mobile: ['MTN MoMo', 'Orange Money'],
     },
     GA: {
-      fr: 'Gabon', en: 'Gabon', lang: 'fr', cur: ['XAF', 'EUR'],
+      fr: 'Gabon', en: 'Gabon', lang: 'fr', cur: ['XAF'],
       tz: ['Africa/Libreville'],
-      banks: ['BGFIBank', 'UGB', 'Ecobank', 'Orabank'],
+      banks: ['BGFIBank', 'UGB', 'Ecobank', 'Orabank', 'AFG Bank Gabon', 'UBA'],
       mobile: ['Airtel Money', 'Moov Money'],
     },
   };
