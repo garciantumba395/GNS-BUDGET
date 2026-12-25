@@ -87,7 +87,7 @@ test('mise à jour : une nouvelle version du service worker affiche « Recharger
 
 test('cache : ni réponse partielle, ni réponse d\'une autre origine, ni page HTML à la place d\'un script', () => {
   const sw = read('sw.js');
-  assert.match(sw, /gns-budget-v7/);
+  assert.match(sw, /const CACHE = 'gns-budget-v\d+'/);
   assert.match(sw, /r\.type !== 'basic'/); assert.match(sw, /status !== 200/); assert.match(sw, /headers\.has\('range'\)/); assert.match(sw, /redirected/);
   assert.doesNotMatch(sw, /fetch\(e\.request\)\.then\(r => \{\s*const copy/);   // plus de « réseau d'abord »
 });
