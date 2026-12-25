@@ -44,3 +44,22 @@ test('isEncrypted : distingue une sauvegarde en clair', () => {
   assert.equal(C.isEncrypted({ schema: 2, cfg: {}, tx: [] }), false);
   assert.equal(C.isEncrypted(null), false);
 });
+
+test('code de verrouillage : empreinte salée, bon code accepté, mauvais code refusé', async () => {
+  const a = await C.pinRecord('1234'), b = await C.pinRecord('1234');
+  assert.equal(JSON.stringify(a).includes('1234'), false);
+  assert.notEqual(a.salt, b.salt);
+  assert.notEqual(a.hash, b.hash);
+  assert.equal(await C.verifyPin('1234', a), true);
+  assert.equal(await C.verifyPin('1235', a), false);
+  assert.equal(await C.verifyPin('', a), false);
+});
+
+test('code de verrouillage : enregistrement altéré ou invalide refusé', async () => {
+  const a = await C.pinRecord('4321');
+  assert.equal(await C.verifyPin('4321', { ...a, hash: a.hash.slice(2) + 'AA' }), false);
+  assert.equal(await C.verifyPin('4321', { ...a, iter: 10 }), false);
+  assert.equal(await C.verifyPin('4321', { ...a, iter: 99999999 }), false);
+  assert.equal(await C.verifyPin('4321', null), false);
+  assert.equal(await C.verifyPin('4321', { v: 1 }), false);
+});

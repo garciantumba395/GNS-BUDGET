@@ -37,7 +37,29 @@
     } catch (e) { throw new Error('bad-passphrase'); }
   }
 
-  const api = { ITER, encrypt, decrypt, isEncrypted };
+  /* Code de verrouillage : on ne garde qu'une empreinte PBKDF2 salée, jamais le code.
+     Un code court reste devinable par essai systématique : ce verrou protège contre un regard ou une main indiscrète,
+     pas contre quelqu'un qui peut lire les fichiers du navigateur. */
+  const PIN_ITER = 200000;
+  async function pinBits(pin, salt, iter) {
+    const base = await C.subtle.importKey('raw', enc.encode('gns-pin:' + pin), 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await C.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, 256));
+  }
+  async function pinRecord(pin) {
+    const salt = C.getRandomValues(new Uint8Array(16));
+    return { v: 1, iter: PIN_ITER, salt: b64(salt), hash: b64(await pinBits(pin, salt, PIN_ITER)) };
+  }
+  async function verifyPin(pin, rec) {
+    if (!rec || rec.v !== 1 || typeof rec.salt !== 'string' || typeof rec.hash !== 'string' || !Number.isInteger(rec.iter) || rec.iter < 50000 || rec.iter > ITER_MAX) return false;
+    try {
+      const got = await pinBits(String(pin), unb64(rec.salt), rec.iter), want = unb64(rec.hash);
+      if (got.length !== want.length) return false;
+      let d = 0; for (let i = 0; i < got.length; i++) d |= got[i] ^ want[i];
+      return d === 0;
+    } catch (e) { return false; }
+  }
+
+  const api = { ITER, encrypt, decrypt, isEncrypted, pinRecord, verifyPin };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.GNSCrypto = api;
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -245,3 +245,119 @@ test('autre source de revenus : type de compte valide, cumuls par devise et par 
   assert.equal(L.totalBalance(c, []), 260);
   assert.equal(L.balanceByKind({ ...c, rates: {} }, []).missing, 2);
 });
+
+/* ---------- Phase 4 : opérations récurrentes, alertes, import de SMS ---------- */
+const rule = (o = {}) => ({ id: 'r1', type: 'exp', amount: 300, freq: 'monthly', start: '2026-10-31', end: '', lastRun: '', acc: 'a', cat: 'housing', note: 'Loyer', ...o });
+
+test('récurrence mensuelle : le 31 devient le dernier jour des mois courts', () => {
+  const ds = L.occurrencesBetween(rule(), '', '2027-02-28', 10);
+  assert.deepEqual(ds, ['2026-10-31', '2026-11-30', '2026-12-31', '2027-01-31', '2027-02-28']);
+});
+
+test('récurrence hebdomadaire et date de fin', () => {
+  const r = rule({ freq: 'weekly', start: '2026-12-01', end: '2026-12-20' });
+  assert.deepEqual(L.occurrencesBetween(r, '', '2027-01-31', 10), ['2026-12-01', '2026-12-08', '2026-12-15']);
+});
+
+test('dueTransactions : rattrape les échéances manquées, sans doublon, et avance lastRun', () => {
+  const c = cfg({ accounts: [acc('a', 'USD', 1000)], recurring: [rule({ start: '2026-10-05' })] });
+  const r1 = L.dueTransactions(c, [], '2026-12-24');
+  assert.deepEqual(r1.tx.map(t => t.date), ['2026-10-05', '2026-11-05', '2026-12-05']);
+  assert.equal(r1.tx[0].id, 'r-r1-2026-10-05');
+  assert.equal(r1.recurring[0].lastRun, '2026-12-05');
+  assert.equal(r1.changed, true);
+  // deuxième passage : rien de nouveau
+  const c2 = { ...c, recurring: r1.recurring };
+  const r2 = L.dueTransactions(c2, r1.tx, '2026-12-24');
+  assert.equal(r2.tx.length, 0);
+  assert.equal(r2.changed, false);
+  // lastRun perdu (restauration) : les identifiants déterministes évitent les doublons
+  const r3 = L.dueTransactions(c, r1.tx, '2026-12-24');
+  assert.equal(r3.tx.length, 0);
+  // échéance suivante
+  assert.deepEqual(L.dueTransactions(c2, r1.tx, '2027-01-06').tx.map(t => t.date), ['2027-01-05']);
+});
+
+test('dueTransactions : ignore une règle dont le compte a été supprimé', () => {
+  const c = cfg({ accounts: [], recurring: [rule()] });
+  assert.equal(L.dueTransactions(c, [], '2026-12-24').tx.length, 0);
+});
+
+test('dueTransactions : plafonne à 60 échéances par passage (règle très ancienne)', () => {
+  const c = cfg({ accounts: [acc('a', 'USD')], recurring: [rule({ freq: 'weekly', start: '2020-01-01' })] });
+  const r = L.dueTransactions(c, [], '2026-12-24');
+  assert.equal(r.tx.length, 60);
+  const again = L.dueTransactions({ ...c, recurring: r.recurring }, r.tx, '2026-12-24');
+  assert.equal(again.tx.length, 60);   // le rattrapage continue au passage suivant
+});
+
+test('upcoming : échéances des 30 prochains jours, triées', () => {
+  const c = cfg({ accounts: [acc('a', 'USD')], recurring: [rule({ start: '2026-01-05', lastRun: '2026-12-05' }), rule({ id: 'r2', freq: 'weekly', start: '2026-12-01', lastRun: '2026-12-22', note: 'Marché' })] });
+  const u = L.upcoming(c, '2026-12-24', 30);
+  assert.equal(u[0].date, '2026-12-29');
+  assert.ok(u.some(x => x.rule.id === 'r1' && x.date === '2027-01-05'));
+  assert.deepEqual(u.map(x => x.date), [...u.map(x => x.date)].sort());
+});
+
+test('sanitizeRecurring : rejette les règles invalides', () => {
+  const ok = rule();
+  const l = L.sanitizeRecurring([ok, { ...ok, id: 'x', amount: 0 }, { ...ok, id: 'y', freq: 'daily' }, { ...ok, id: 'z', start: 'hier' }, { ...ok, id: 'w', type: 'trf' }, { ...ok }, 'n\'importe quoi']);
+  assert.equal(l.length, 1);
+  assert.equal(l[0].id, 'r1');
+});
+
+test('migration v3 -> v4 : ajoute les récurrences sans toucher au reste', () => {
+  const d = L.migrate({ schema: 3, cfg: { cur: 'USD', rates: {}, budgets: {}, accounts: [{ id: 'a', kind: 'bank', name: 'R', balance: 5, cur: 'USD' }], country: 'CD', lang: 'fr', profile: { name: 'Ana', birth: '1990-01-01' }, onboarded: true, customCats: [] }, tx: [] });
+  assert.equal(d.schema, 4);
+  assert.deepEqual(d.cfg.recurring, []);
+  assert.equal(d.cfg.profile.name, 'Ana');
+  assert.equal(d.cfg.accounts[0].balance, 5);
+});
+
+test('alerts : budget à 80 % ou dépassé, solde bas, triés par gravité', () => {
+  const c = cfg({ budgets: { food: 100, transport: 50, health: 100 }, accounts: [{ ...acc('a', 'USD', 20), alertBelow: 30 }] });
+  const t = [tx({ type: 'exp', amount: 120, acc: 'a', cat: 'food' }), tx({ type: 'exp', amount: 45, acc: 'a', cat: 'transport' }), tx({ type: 'exp', amount: 10, acc: 'a', cat: 'health' })];
+  const a = L.alerts(c, t, '2026-12');
+  assert.deepEqual(a.map(x => x.kind + ':' + (x.cat || x.name)), ['over:food', 'low:a', 'warn:transport']);
+  assert.deepEqual(L.alerts(c, t, '2026-11').filter(x => x.kind !== 'low'), []);
+});
+
+test('sanitizeCfg : seuil d\'alerte conservé seulement s\'il est valide', () => {
+  const c = L.sanitizeCfg({ accounts: [{ id: 'a', alertBelow: '25' }, { id: 'b', alertBelow: -3 }, { id: 'c', alertBelow: 'x' }, { id: 'd' }] });
+  assert.equal(c.accounts[0].alertBelow, 25);
+  assert.equal('alertBelow' in c.accounts[1], false);
+  assert.equal('alertBelow' in c.accounts[2], false);
+  assert.equal('alertBelow' in c.accounts[3], false);
+});
+
+/* Les textes ci-dessous sont des exemples inventés pour tester la lecture tolérante : ce ne sont pas des messages officiels d'opérateurs. */
+test('parseSms : reçu en dollars, date et référence, le solde n\'est pas pris pour le montant', () => {
+  const r = L.parseSms('You have received USD 25.50 from John Doe on 12/12/2026. New balance: USD 130.00. Ref: AB12CD34');
+  assert.deepEqual(r, { ok: true, type: 'inc', amount: 25.5, cur: 'USD', date: '2026-12-12', note: 'John Doe · réf. AB12CD34' });
+});
+
+test('parseSms : envoi en francs congolais, frais et solde ignorés', () => {
+  const r = L.parseSms('Vous avez envoyé 5 000 CDF à Marie Ngoy. Frais: 100 CDF. Solde: 45 000 CDF');
+  assert.equal(r.type, 'exp'); assert.equal(r.amount, 5000); assert.equal(r.cur, 'CDF'); assert.equal(r.note, 'Marie Ngoy');
+});
+
+test('parseSms : formats de montants (symbole $, FCFA, séparateurs)', () => {
+  assert.deepEqual([L.parseSms('Retrait de 20$ effectué').amount, L.parseSms('Retrait de 20$ effectué').cur], [20, 'USD']);
+  const f = L.parseSms('Paiement de 1.250,50 FCFA');
+  assert.deepEqual([f.amount, f.cur, f.type], [1250.5, 'XAF', 'exp']);
+  assert.equal(L.parseSms('Payment of 1,250.50 USD').amount, 1250.5);
+  assert.equal(L.parseSms('Dépôt de 150 000 FC').amount, 150000);
+});
+
+test('parseSms : sans montant ni devise, ou sens inconnu', () => {
+  assert.equal(L.parseSms('Bonjour, votre code est 123456').ok, false);
+  assert.equal(L.parseSms('').ok, false);
+  assert.equal(L.parseSms(null).ok, false);
+  const r = L.parseSms('Opération de 10 USD effectuée');
+  assert.equal(r.ok, true); assert.equal(r.type, null);
+});
+
+test('parseSms : date future ou invalide ignorée', () => {
+  assert.equal(L.parseSms('Reçu 5 USD le 31/02/2026').date, '');
+  assert.equal(L.parseSms('Reçu 5 USD le 01/01/2999').date, '');
+});

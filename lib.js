@@ -6,7 +6,7 @@
   /* Version du format des données enregistrées.
      À chaque changement de format : incrémenter SCHEMA et ajouter la migration
      correspondante dans MIGRATIONS (clé = version de départ). */
-  const SCHEMA = 3;
+  const SCHEMA = 4;
   const CURRENCIES = ['USD', 'EUR', 'CDF', 'XAF'];
   const KINDS = ['bank', 'mobile', 'cash', 'other'];
   const TYPES = ['inc', 'exp', 'trf'];
@@ -16,7 +16,7 @@
   const XAF_PER_EUR = 655.957;   // parité fixe du franc CFA (CEMAC) avec l'euro
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-  const defaultCfg = () => ({ cur: 'USD', rates: {}, budgets: {}, accounts: [], country: '', lang: '', profile: { name: '', birth: '' }, onboarded: false, customCats: [] });
+  const defaultCfg = () => ({ cur: 'USD', rates: {}, budgets: {}, accounts: [], country: '', lang: '', profile: { name: '', birth: '' }, onboarded: false, customCats: [], recurring: [] });
   const isCur = c => CURRENCIES.includes(c);
   const displayCur = cfg => (cfg && isCur(cfg.cur) ? cfg.cur : 'USD');
   const round2 = n => Math.round(n * 100) / 100;
@@ -170,6 +170,139 @@
   /* Nom de catégorie saisi par l'utilisateur : espaces normalisés, 40 caractères au plus. */
   const normCat = n => String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 40);
 
+  /* ---------- Opérations récurrentes ---------- */
+
+  const FREQS = ['monthly', 'weekly'];
+  const isDate = d => { if (typeof d !== 'string' || !DATE_RE.test(d)) return false; const t = new Date(d + 'T12:00:00Z'); return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d; };
+
+  function sanitizeRecurring(list) {
+    const seen = new Set(), out = [];
+    for (const r of Array.isArray(list) ? list : []) {
+      if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id || seen.has(r.id)) continue;
+      if (r.type !== 'inc' && r.type !== 'exp') continue;
+      const amount = +r.amount;
+      if (!Number.isFinite(amount) || amount <= 0 || !FREQS.includes(r.freq) || !isDate(r.start)) continue;
+      seen.add(r.id);
+      out.push({
+        id: r.id, type: r.type, amount, freq: r.freq, start: r.start,
+        end: isDate(r.end) ? r.end : '', lastRun: isDate(r.lastRun) ? r.lastRun : '',
+        acc: String(r.acc || ''), cat: String(r.cat || 'other').slice(0, 40), note: String(r.note || '').slice(0, 80),
+      });
+      if (out.length >= 100) break;
+    }
+    return out;
+  }
+
+  const pad2 = n => String(n).padStart(2, '0');
+  function addDays(iso, d) {
+    const [y, m, dd] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, dd + d)).toISOString().slice(0, 10);
+  }
+  /* k-ième échéance d'une règle : toutes les semaines, ou tous les mois (le 31 devient le dernier jour des mois courts). */
+  function occDate(rule, k) {
+    if (rule.freq === 'weekly') return addDays(rule.start, 7 * k);
+    const [y, m, d] = rule.start.split('-').map(Number);
+    const t = y * 12 + (m - 1) + k, yy = Math.floor(t / 12), mm = t % 12;
+    const dim = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
+    return yy + '-' + pad2(mm + 1) + '-' + pad2(Math.min(d, dim));
+  }
+  /* Échéances dans ]after, upTo], bornées par la date de fin de la règle. */
+  function occurrencesBetween(rule, after, upTo, limit) {
+    const out = [];
+    for (let k = 0; k < 2500 && out.length < limit; k++) {
+      const d = occDate(rule, k);
+      if (d > upTo || (rule.end && d > rule.end)) break;
+      if (!after || d > after) out.push(d);
+    }
+    return out;
+  }
+
+  /* Opérations à créer pour les échéances passées (rattrapage si l'application n'a pas été ouverte).
+     Identifiants déterministes : jamais de doublon, même après une restauration. 60 échéances par règle et par passage. */
+  function dueTransactions(cfg, txs, today) {
+    const have = new Set(txs.map(t => t.id)), accIds = new Set((cfg.accounts || []).map(a => a.id));
+    const add = [];
+    const recurring = (cfg.recurring || []).map(r => {
+      if (!accIds.has(r.acc)) return r;
+      const ds = occurrencesBetween(r, r.lastRun, today, 60);
+      if (!ds.length) return r;
+      for (const d of ds) {
+        const id = 'r-' + r.id + '-' + d;
+        if (!have.has(id)) add.push({ id, type: r.type, amount: r.amount, date: d, acc: r.acc, cat: r.cat, note: r.note });
+      }
+      return { ...r, lastRun: ds[ds.length - 1] };
+    });
+    return { tx: add, recurring, changed: add.length > 0 || recurring.some((r, i) => r !== cfg.recurring[i]) };
+  }
+
+  /* Prochaines échéances (dans les `days` jours à venir), de la plus proche à la plus lointaine. */
+  function upcoming(cfg, today, days) {
+    const accIds = new Set((cfg.accounts || []).map(a => a.id)), end = addDays(today, days), out = [];
+    for (const r of cfg.recurring || []) {
+      if (!accIds.has(r.acc)) continue;
+      for (const date of occurrencesBetween(r, today, end, 10)) out.push({ rule: r, date });
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date) || a.rule.id.localeCompare(b.rule.id));
+  }
+
+  /* ---------- Alertes : budgets presque atteints ou dépassés, soldes bas ---------- */
+  function alerts(cfg, txs, month) {
+    const out = [], to = displayCur(cfg);
+    const mt = txs.filter(t => t.type === 'exp' && t.date.slice(0, 7) === month);
+    for (const [cat, b] of Object.entries(cfg.budgets || {})) {
+      if (!(+b > 0)) continue;
+      const spent = sumConverted(mt.filter(t => t.cat === cat), cfg);
+      if (!Number.isFinite(spent) || spent <= 0) continue;
+      const pct = spent / b;
+      if (pct > 1) out.push({ kind: 'over', cat, spent: round2(spent), budget: +b, pct });
+      else if (pct >= 0.8) out.push({ kind: 'warn', cat, spent: round2(spent), budget: +b, pct });
+    }
+    for (const a of cfg.accounts || []) {
+      if (!(a.alertBelow > 0)) continue;
+      const bal = balance(a, txs);
+      if (bal < a.alertBelow) out.push({ kind: 'low', acc: a.id, name: a.name, cur: a.cur, balance: bal, threshold: a.alertBelow });
+    }
+    const rank = { over: 0, low: 1, warn: 2 };
+    return out.sort((x, y) => rank[x.kind] - rank[y.kind] || (y.pct || 0) - (x.pct || 0));
+  }
+
+  /* ---------- Import d'un SMS de mobile money (aide à la saisie, jamais d'enregistrement automatique) ----------
+     Lecture tolérante et heuristique, en français et en anglais : montant avec devise, sens (reçu / envoyé), date, référence.
+     Les opérateurs changent leurs messages : le résultat doit toujours être relu par l'utilisateur. */
+  const SMS_CUR = { '$': 'USD', USD: 'USD', US$: 'USD', CDF: 'CDF', FC: 'CDF', XAF: 'XAF', FCFA: 'XAF', CFA: 'XAF', EUR: 'EUR', '€': 'EUR' };
+  const SMS_IN = /(re[çc]u|received|receive|cr[eé]dit|d[eé]p[oô]t|d[eé]pos|cash\s?in)/i;
+  const SMS_OUT = /(envoy|\bsent\b|\bsend\b|transf[eé]r|\bpaid\b|pay[eé]|paiement|payment|retrait|withdraw|achat|purchase|d[eé]bit|airtime|recharge)/i;
+  const SMS_SKIP = /(solde|balance|frais|fees?|commission|\bbal\b)\W{0,12}$/i;
+  function parseSms(text) {
+    const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f]/g, ' ').slice(0, 1000);
+    const num = '(\\d{1,3}(?:[ .,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
+    const cur = '(US\\$|USD|CDF|XAF|FCFA|CFA|FC|EUR|\\$|€)';
+    const re = new RegExp('(?:' + cur + '\\s*' + num + '|' + num + '\\s*' + cur + ')(?![\\w])', 'gi');
+    let amount = null, curr = null, idx = -1, m;
+    while ((m = re.exec(raw))) {
+      if (SMS_SKIP.test(raw.slice(Math.max(0, m.index - 20), m.index))) continue;
+      const c = (m[1] || m[4]).toUpperCase(), n = m[2] || m[3];
+      let v = n;
+      if (/[.,]\d{1,2}$/.test(v) && !/^\d{1,3}([.,]\d{3})+$/.test(v)) { v = v.replace(/[ .,](?=\d{3}\b)/g, '').replace(',', '.'); }
+      else v = v.replace(/[ .,]/g, '');
+      const x = parseFloat(v);
+      if (Number.isFinite(x) && x > 0 && SMS_CUR[c]) { amount = x; curr = SMS_CUR[c]; idx = m.index; break; }
+    }
+    if (amount == null) return { ok: false };
+    const pin = raw.search(SMS_IN), pout = raw.search(SMS_OUT);
+    const type = pin < 0 && pout < 0 ? null : pout < 0 || (pin >= 0 && pin < pout) ? 'inc' : 'exp';
+    let date = '';
+    const dm = raw.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})\b/);
+    if (dm) {
+      const y = dm[3].length === 2 ? '20' + dm[3] : dm[3], iso = y + '-' + pad2(+dm[2]) + '-' + pad2(+dm[1]);
+      if (isDate(iso) && +dm[2] >= 1 && +dm[2] <= 12 && iso <= new Date(Date.now() + 864e5).toISOString().slice(0, 10)) date = iso;
+    }
+    const ref = raw.match(/(?:\bref(?:erence|[ée]rence)?|\bid\b|\btxn\b|\btrans(?:action)?\.?)\s*[:#]?\s*([A-Z0-9]{6,20})/i);
+    const who = raw.match(/(?:^|[\s(])(?:à|a|to|vers|from|de)\s+([A-Z][A-Za-zÀ-ÿ'-]+(?:\s+[A-Z][A-Za-zÀ-ÿ'-]+){0,2})/);
+    const note = [who && who[1], ref && 'réf. ' + ref[1].toUpperCase()].filter(Boolean).join(' · ').slice(0, 80);
+    return { ok: true, type, amount, cur: curr, date, note };
+  }
+
   function sanitizeCfg(c) {
     c = c && typeof c === 'object' ? c : {};
     const cur = isCur(c.cur) ? c.cur : 'USD';
@@ -184,14 +317,16 @@
     for (const a of Array.isArray(c.accounts) ? c.accounts : []) {
       if (!a || typeof a.id !== 'string' || !a.id || seen.has(a.id)) continue;
       seen.add(a.id);
-      accounts.push({
+      const acc = {
         id: a.id,
         kind: KINDS.includes(a.kind) ? a.kind : 'cash',
         provider: String(a.provider || '').slice(0, 40),
         name: String(a.name || a.provider || '').slice(0, 40),
         balance: Number.isFinite(+a.balance) ? +a.balance : 0,
         cur: isCur(a.cur) ? a.cur : cur,
-      });
+      };
+      if (a.alertBelow != null && a.alertBelow !== '' && Number.isFinite(+a.alertBelow) && +a.alertBelow > 0) acc.alertBelow = +a.alertBelow;   // alerte « solde bas »
+      accounts.push(acc);
     }
     const p = c.profile && typeof c.profile === 'object' ? c.profile : {};
     const today = new Date().toISOString().slice(0, 10);
@@ -209,6 +344,7 @@
       profile: { name: String(p.name || '').replace(/\s+/g, ' ').trim().slice(0, 60), birth },
       onboarded: c.onboarded === true,
       customCats: custom,
+      recurring: sanitizeRecurring(c.recurring),
     };
   }
 
@@ -249,6 +385,9 @@
     },
   };
 
+  // 3 -> 4 : opérations récurrentes (liste vide au départ) et seuil d'alerte facultatif par compte.
+  MIGRATIONS[3] = d => ({ schema: 4, cfg: { ...obj(d.cfg), recurring: [] }, tx: Array.isArray(d.tx) ? d.tx : [] });
+
   /* Met n'importe quelles données (ancienne version ou sauvegarde) au format courant. */
   function migrate(data) {
     let d = data && typeof data === 'object' ? data : {};
@@ -278,7 +417,7 @@
   const api = {
     SCHEMA, CURRENCIES, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
-    currencyTotals, balanceByKind, normCat, shiftMonth, monthsBack, breakdown, csvCell, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
+    currencyTotals, balanceByKind, normCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.GNSLib = api;

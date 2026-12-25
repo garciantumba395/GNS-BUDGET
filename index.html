@@ -147,6 +147,16 @@ footer a{color:inherit}
 .sheetc .actions{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .err{color:var(--bad);font-size:14px;min-height:1.2em;margin:0}
 body.locked{overflow:hidden}
+.alerts{display:flex;flex-direction:column;gap:8px;margin:14px 0 4px}
+.alert{padding:10px 14px;border-radius:12px;font-size:14px;font-weight:500;background:color-mix(in srgb,var(--warn) 14%,var(--card));color:var(--ink);border-left:4px solid var(--warn)}
+.alert.over,.alert.low{background:color-mix(in srgb,var(--bad) 12%,var(--card));border-left-color:var(--bad)}
+details.full{background:var(--bg);border-radius:12px;padding:10px 14px}
+details.full summary{cursor:pointer;font-weight:600;color:var(--accent);font-size:15px}
+details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);font:inherit;padding:10px;resize:vertical;min-height:72px}
+.rec-row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-top:.5px solid var(--line)}
+.rec-row small{color:var(--muted);display:block;font-size:13px}
+.rec-row:first-child{border-top:0}
+.badge{display:inline-block;font-size:12px;color:var(--accent);margin-left:6px}
 @media print{
   @page{margin:14mm}
   body{background:#fff;color:#000}
@@ -182,6 +192,7 @@ body.locked{overflow:hidden}
       </div>
     </div>
     <p class="hint" id="perLabel" style="margin:0"></p>
+    <div class="alerts" id="alerts" role="status"></div>
     <div class="wealth" id="wealth">
       <div><small data-i18n="dash.cumul">Total cumulé de tous mes comptes</small><b id="wTotal"></b><small id="wSplit"></small></div>
       <div><small data-i18n="dash.cumulKinds">Par type de source</small><div id="wKinds"></div></div>
@@ -232,6 +243,11 @@ body.locked{overflow:hidden}
             <button type="button" id="tInc" aria-pressed="false" data-i18n="tx.inc">Revenu</button>
             <button type="button" id="tTrf" aria-pressed="false" data-i18n="tx.trf">Virement</button>
           </div>
+          <details class="full" id="smsBox"><summary data-i18n="sms.title">Importer un SMS mobile money</summary>
+            <textarea id="smsText" rows="3" maxlength="1000" data-i18n-ph="sms.ph"></textarea>
+            <div class="bar" style="margin-top:8px"><button type="button" id="smsGo" data-i18n="sms.go">Analyser le SMS</button></div>
+            <p class="hint" data-i18n="sms.hint"></p><p class="hint" id="smsRes" role="status"></p>
+          </details>
           <label><span id="amtLbl"></span><input id="amount" type="number" step="0.01" min="0" required inputmode="decimal"></label>
           <label><span data-i18n="tx.date">Date</span><input id="date" type="date" required></label>
           <label class="full"><span data-i18n="tx.account">Compte</span><select id="acc"></select></label>
@@ -249,6 +265,24 @@ body.locked{overflow:hidden}
         <ul id="list"></ul>
         <div class="bar" style="margin-top:12px"><button id="csv" data-i18n="csv.copy">Copier en CSV</button><span id="status"></span></div>
       </section>
+      <section class="card noprint" id="rec">
+        <h2 data-i18n="rec.title">Opérations récurrentes</h2>
+        <p class="hint" style="margin:0 0 10px" data-i18n="rec.hint"></p>
+        <ul id="recList"></ul>
+        <form id="recF">
+          <label><span data-i18n="rec.type">Type</span><select id="rtype"><option value="exp"></option><option value="inc"></option></select></label>
+          <label><span data-i18n="rec.amount">Montant</span><input id="ramt" type="number" step="0.01" min="0" inputmode="decimal" required></label>
+          <label class="full"><span data-i18n="tx.account">Compte</span><select id="racc"></select></label>
+          <label class="full"><span data-i18n="tx.cat">Catégorie</span><select id="rcat"></select></label>
+          <label><span data-i18n="rec.freq">Fréquence</span><select id="rfreq"><option value="monthly"></option><option value="weekly"></option></select></label>
+          <label><span data-i18n="rec.start">À partir du</span><input id="rstart" type="date" required></label>
+          <label class="full"><span data-i18n="tx.note">Note</span><input id="rnote" type="text" maxlength="80" data-i18n-ph="tx.notePh"></label>
+          <button class="primary full" type="submit" data-i18n="rec.add">Ajouter la récurrence</button>
+        </form>
+        <p class="hint" id="recStatus" role="status"></p>
+        <h3 style="margin-top:14px" data-i18n="rec.upcoming">Prochaines échéances</h3>
+        <ul id="upList"></ul>
+      </section>
     </div>
     <div class="col">
       <section class="card noprint" id="settings">
@@ -263,6 +297,16 @@ body.locked{overflow:hidden}
         <h3 style="font:600 15px var(--body);margin:16px 0 0" data-i18n="settings.rates">Taux de change</h3>
         <p class="hint" data-i18n="settings.ratesHint"></p>
         <div id="rates"></div>
+        <h3 style="font:600 15px var(--body);margin:18px 0 0" data-i18n="sec.title">Verrouillage par code</h3>
+        <p class="hint" data-i18n="sec.hint"></p>
+        <p class="hint" id="secState" role="status"></p>
+        <form id="pinF" class="stack" novalidate style="margin-top:8px">
+          <label id="pin1W"><span data-i18n="sec.current">Code actuel</span><input id="pin1" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+          <label><span data-i18n="sec.new">Nouveau code</span><input id="pin2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></label>
+          <label><span data-i18n="sec.confirm">Confirmer</span><input id="pin3" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></label>
+          <p class="err" id="pinErr" role="alert"></p>
+          <div class="bar"><button class="primary" type="submit" id="pinSet"></button><button type="button" class="ghost" id="pinOff" data-i18n="sec.disable" hidden>Désactiver</button></div>
+        </form>
       </section>
       <section class="card">
         <h2><span data-i18n="bud.title">Budgets par catégorie</span> <small id="bcur" style="color:var(--muted);font-family:var(--body);font-weight:400"></small></h2>
@@ -323,6 +367,17 @@ body.locked{overflow:hidden}
       </form>
       <div class="actions" style="margin-top:16px"><button class="primary" type="button" id="onbDone" data-i18n="onb.done" disabled>Terminer</button><button class="ghost" type="button" id="onbSkip" data-i18n="onb.skip"></button><button class="ghost" type="button" id="onbBack" data-i18n="onb.back">Retour</button></div>
     </div>
+  </div>
+</div>
+<div id="lock" class="sheet" role="dialog" aria-modal="true" aria-labelledby="lockT" hidden>
+  <div class="sheetc">
+    <img class="logo big" src="logo-mark.png" alt="" width="64" height="64">
+    <h2 id="lockT" data-i18n="lock.title">Application verrouillée</h2>
+    <form id="lockF" class="stack" novalidate>
+      <label><span data-i18n="lock.prompt">Saisissez votre code</span><input id="lpin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+      <p class="err" id="lockErr" role="alert"></p>
+      <div class="actions"><button class="primary" type="submit" data-i18n="lock.open">Déverrouiller</button><button class="ghost" type="button" id="lockForgot" data-i18n="lock.forgot"></button></div>
+    </form>
   </div>
 </div>
 <script src="config.js"></script>
@@ -421,13 +476,15 @@ function renderAccs(){
       st.cfg.accounts=accs().filter(x=>x.id!==a.id);run(store.saveCfg(st.cfg));render()};
     return el('div',{className:'acc '+(CLS[a.kind]||'')},el('span',{className:'kind',textContent:a.cur+' · '+T('kind.'+a.kind)+(a.provider&&a.provider!==a.name?' · '+a.provider:'')}),
       el('b',{textContent:a.name}),el('b',{className:'bal',textContent:fmtC(bal(a),a.cur)}),
-      el('label',{},T('acc.fixBalance'),inp),del)});
+      el('label',{},T('acc.fixBalance'),inp),
+      el('label',{},T('acc.alertBelow'),(()=>{const al=el('input',{type:'number',min:0,step:'any',value:a.alertBelow||'',placeholder:T('acc.alertPh'),id:'ab-'+a.id});
+        al.onchange=()=>{const v=+al.value;if(v>0)a.alertBelow=v;else delete a.alertBelow;run(store.saveCfg(st.cfg));render()};return al})()),del)});
   $('accs').replaceChildren(...(list.length?list:[el('div',{className:'empty',textContent:T('acc.empty')})]));
   fillAcc();updTx();
 }
 const nm=id=>(accs().find(a=>a.id===id)||{name:T('tx.deletedAcc')}).name;
 function render(){
-  renderAccs();renderRates();
+  renderAccs();renderRates();renderRec();
   renderDashEarly();
   const mt=st.tx.filter(t=>monthOf(t)===st.month);
   const cf=st.by==='cat'?st.sel:'';
@@ -441,7 +498,7 @@ function render(){
     const del=el('button',{className:'ghost',textContent:T('tx.delete'),title:T('tx.deleteTitle')});
     del.onclick=()=>{st.tx=st.tx.filter(x=>x.id!==t.id);run(store.del(t.id));render()};
     return el('li',{className:'tx'},
-      el('div',{},el('b',{textContent:t.type==='trf'?T('tx.transferLine',{from:nm(t.acc),to:nm(t.to)}):catName(t.cat)}),el('small',{textContent:dateStr(t.date)+(t.type!=='trf'&&t.acc?' · '+nm(t.acc):'')+(t.note?' · '+t.note:'')})),
+      el('div',{},el('b',{textContent:t.type==='trf'?T('tx.transferLine',{from:nm(t.acc),to:nm(t.to)}):catName(t.cat)},...(t.id.startsWith('r-')?[el('span',{className:'badge',textContent:'↻',title:T('rec.title')})]:[])),el('small',{textContent:dateStr(t.date)+(t.type!=='trf'&&t.acc?' · '+nm(t.acc):'')+(t.note?' · '+t.note:'')})),
       el('span',{className:'amt '+t.type,textContent:(t.type==='inc'?'+':t.type==='exp'?'−':'')+fmtC(t.amount,curOf(t.acc))+(t.type==='trf'&&t.amountTo!=null&&curOf(t.to)!==curOf(t.acc)?' → '+fmtC(t.amountTo,curOf(t.to)):'')}),del)});
   $('list').replaceChildren(...(li.length?li:[el('li',{className:'empty',textContent:T('tx.none')})]));
   // budgets
@@ -495,7 +552,7 @@ function updateProfile(){
   if(document.activeElement!==$('pname'))$('pname').value=n||'';if(document.activeElement!==$('pbirth'))$('pbirth').value=(st.cfg.profile||{}).birth||''}
 $('pname').onchange=()=>{st.cfg.profile={...st.cfg.profile,name:$('pname').value.replace(/\s+/g,' ').trim().slice(0,60)};run(store.saveCfg(st.cfg));updateProfile()};
 $('pbirth').onchange=()=>{const v=$('pbirth').value;st.cfg.profile={...st.cfg.profile,birth:v&&v>='1900-01-01'&&v<=new Date().toISOString().slice(0,10)?v:''};run(store.saveCfg(st.cfg));updateProfile()};
-function refreshAll(){applyI18n();onbCheck();onbRefresh();updateProfile();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();showDState();$('status').textContent='';$('bstatus').textContent='';$('expStatus').textContent=''}
+function refreshAll(){applyI18n();applyRecurring();renderSec();onbCheck();onbRefresh();updateProfile();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();showDState();$('status').textContent='';$('bstatus').textContent='';$('expStatus').textContent=''}
 $('csv').onclick=async()=>{
   const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
   const rows=[T('csv.header'),...st.tx.filter(t=>monthOf(t)===st.month).map(t=>[t.date,T('csv.'+t.type),q(nm(t.acc)),curOf(t.acc),q(catName(t.cat)),t.amount,q(t.note||'')].join(','))];
@@ -528,6 +585,10 @@ function renderDash(){
   $('perLabel').textContent=range;
   $('expHint').textContent=T('exp.hint',{from:monthName(ms[0]),to:monthName(ms[ms.length-1])});
   $('printSub').textContent=range+' · '+T('tile.total')+' : '+fmt(L.totalBalance(st.cfg,st.tx));
+  // alertes : budgets et soldes bas
+  $('alerts').replaceChildren(...L.alerts(st.cfg,st.tx,st.month).map(a=>el('div',{className:'alert '+a.kind,textContent:
+    a.kind==='low'?T('alert.low',{name:a.name,balance:fmtC(a.balance,a.cur),threshold:fmtC(a.threshold,a.cur)})
+    :T(a.kind==='over'?'alert.over':'alert.warn',{cat:catName(a.cat),spent:fmt(a.spent),budget:fmt(a.budget),pct:pctStr(a.pct)})})));
   // total cumulé de tous les comptes, et par type de source
   const kb=L.balanceByKind(st.cfg,st.tx),ct=L.currencyTotals(st.cfg,st.tx);
   $('wTotal').textContent=kb.missing&&!kb.rows.length?'—':fmt(kb.total);
@@ -624,9 +685,10 @@ function onbRender(){
     ...(Object.keys(tot).length>1&&!conv2.missing?[el('small',{textContent:' · '+T('onb.totalConv',{x:fmt(conv2.total)})})]:[]));
   $('onbDone').disabled=!onbSrc.length}
 function onbRefresh(){if(!$('onb').hidden){onbFill();onbRender()}}
+function updateInert(){const block=!$('lock').hidden||!$('onb').hidden;document.body.classList.toggle('locked',block);document.querySelector('.wrap').inert=block}
 function onbCheck(){
   const need=!st.cfg.onboarded,wasHidden=$('onb').hidden;
-  $('onb').hidden=!need;document.body.classList.toggle('locked',need);document.querySelector('.wrap').inert=need;
+  $('onb').hidden=!need;updateInert();
   if(need&&wasHidden){$('oname').value=(st.cfg.profile||{}).name||'';$('obirth').value=(st.cfg.profile||{}).birth||'';$('onb1').hidden=false;$('onb2').hidden=true;onbFill();onbRender();setTimeout(()=>{if(!$('onb').hidden&&!$('onb1').hidden)$('oname').focus()},0)}
   updateProfile()}
 $('olang').onchange=()=>{st.cfg.lang=$('olang').value;run(store.saveCfg(st.cfg));refreshAll()};
@@ -652,6 +714,84 @@ function onbFinish(){
   st.cfg.accounts=[...accs(),...onbSrc];st.cfg.onboarded=true;onbSrc=[];
   run(store.saveCfg(st.cfg));$('onb1').hidden=false;$('onb2').hidden=true;onbCheck();render()}
 $('onbDone').onclick=onbFinish;$('onbSkip').onclick=onbFinish;
+
+
+/* ---------- Opérations récurrentes ---------- */
+function applyRecurring(){
+  const r=L.dueTransactions(st.cfg,st.tx,todayIso());if(!r.changed)return 0;
+  st.cfg.recurring=r.recurring;r.tx.forEach(t=>{st.tx.push(t);run(store.put(t))});run(store.saveCfg(st.cfg));return r.tx.length}
+function fillRec(){
+  const keep=$('rcat').value,ka=$('racc').value;
+  document.querySelectorAll('#rtype option').forEach(o=>{o.textContent=T('tx.'+o.value)});
+  document.querySelectorAll('#rfreq option').forEach(o=>{o.textContent=T('rec.'+o.value)});
+  $('racc').replaceChildren(...accs().map(a=>el('option',{value:a.id,textContent:a.name})));if(accs().some(a=>a.id===ka))$('racc').value=ka;
+  $('rcat').replaceChildren(...($('rtype').value==='exp'?expCats():INC).map(c=>el('option',{value:c,textContent:catName(c)})));if([...$('rcat').options].some(o=>o.value===keep))$('rcat').value=keep;
+  if(!$('rstart').value)$('rstart').value=todayIso()}
+function renderRec(){
+  fillRec();
+  $('recList').replaceChildren(...(st.cfg.recurring.length?st.cfg.recurring.map(r=>{
+    const del=el('button',{className:'ghost',textContent:T('rec.delete'),title:T('rec.deleteHint')});
+    del.onclick=()=>{st.cfg.recurring=st.cfg.recurring.filter(x=>x.id!==r.id);run(store.saveCfg(st.cfg));render()};
+    const when=r.freq==='monthly'?T('rec.monthlyOn',{day:+r.start.slice(8)}):T('rec.weeklyFrom',{date:dateStr(r.start)});
+    return el('li',{className:'rec-row'},el('div',{},el('b',{textContent:r.note||catName(r.cat)}),el('small',{textContent:when+' · '+nm(r.acc)})),
+      el('span',{className:'amt '+r.type,textContent:(r.type==='inc'?'+':'−')+fmtC(r.amount,curOf(r.acc))}),del)}):[el('li',{className:'empty',textContent:T('rec.none')})]));
+  const up=L.upcoming(st.cfg,todayIso(),30);
+  $('upList').replaceChildren(...(up.length?up.map(({rule,date})=>el('li',{className:'rec-row'},
+    el('div',{},el('b',{textContent:rule.note||catName(rule.cat)}),el('small',{textContent:dateStr(date)+' · '+nm(rule.acc)})),
+    el('span',{className:'amt '+rule.type,textContent:(rule.type==='inc'?'+':'−')+fmtC(rule.amount,curOf(rule.acc))}),el('span'))):[el('li',{className:'empty',textContent:T('rec.noUpcoming')})]))}
+$('rtype').onchange=fillRec;
+$('recF').onsubmit=e=>{e.preventDefault();
+  const amount=Math.abs(+$('ramt').value);
+  if(!accs().length){$('recStatus').textContent=T('rec.needAcc');return}
+  if(!(amount>0)){$('recStatus').textContent=T('rec.badAmount');return}
+  const rule={id:L.newId(),type:$('rtype').value,amount,freq:$('rfreq').value,start:$('rstart').value,end:'',lastRun:'',acc:$('racc').value,cat:$('rcat').value,note:$('rnote').value.trim().slice(0,80)};
+  st.cfg.recurring=[...st.cfg.recurring,rule];run(store.saveCfg(st.cfg));
+  const n=applyRecurring();$('recStatus').textContent=n?T('rec.added',{n}):'';
+  $('ramt').value='';$('rnote').value='';render()};
+
+/* ---------- Import d'un SMS : préremplit le formulaire, n'enregistre rien ---------- */
+$('smsGo').onclick=()=>{
+  const r=L.parseSms($('smsText').value);
+  if(!r.ok){$('smsRes').textContent=T('sms.fail');return}
+  if(r.type)st.type=r.type;fillCats();
+  const match=accs().find(a=>a.cur===r.cur);if(match){$('acc').value=match.id}
+  updTx();$('amount').value=r.amount;if(r.date)$('date').value=r.date;if(r.note)$('note').value=r.note;
+  $('smsRes').textContent=T('sms.ok',{kind:r.type?T(r.type==='inc'?'sms.kindInc':'sms.kindExp'):T('sms.unknownType'),amount:fmtC(r.amount,r.cur)})+(match?'':' '+T('sms.noAcc',{cur:r.cur}));
+  $('amount').focus()};
+
+/* ---------- Verrouillage par code ---------- */
+let pinRec=null,lockFails=0,lockUntil=0,hiddenAt=0;
+const PIN_RE=/^\d{4,8}$/;
+function lockNow(){if(!pinRec)return;$('lock').hidden=false;$('lpin').value='';$('lockErr').textContent='';updateInert();setTimeout(()=>$('lpin').focus(),0)}
+function renderSec(){
+  $('pin1W').hidden=!pinRec;$('pinOff').hidden=!pinRec;
+  $('pinSet').textContent=T(pinRec?'sec.change':'sec.enable');
+  $('secState').textContent=T(pinRec?'sec.on':'sec.off')}
+$('lockF').onsubmit=async e=>{e.preventDefault();
+  const wait=Math.ceil((lockUntil-Date.now())/1000);
+  if(wait>0){$('lockErr').textContent=T('lock.wait',{s:wait});return}
+  if(await GNSCrypto.verifyPin($('lpin').value,pinRec)){lockFails=0;$('lock').hidden=true;$('lpin').value='';updateInert()}
+  else{lockFails++;if(lockFails>=5)lockUntil=Date.now()+Math.min(300,30*2**(lockFails-5))*1000;$('lockErr').textContent=T('sec.wrong');$('lpin').value='';$('lpin').focus()}};
+$('lockForgot').onclick=async()=>{
+  if(!confirm(T('lock.forgotConfirm')))return;
+  await store.replaceAll({cfg:L.defaultCfg(),tx:[]});await store.setMeta('pin',null);await store.setMeta('undo',null);
+  pinRec=null;undoSnap=null;st.cfg=L.defaultCfg();st.tx=[];$('lock').hidden=true;
+  $('onb1').hidden=false;$('onb2').hidden=true;onbCheck();refreshAll();renderSec()};
+$('pinF').onsubmit=async e=>{e.preventDefault();
+  const err=m=>{$('pinErr').textContent=m},p1=$('pin1').value,p2=$('pin2').value,p3=$('pin3').value;
+  if(pinRec&&!(await GNSCrypto.verifyPin(p1,pinRec)))return err(T('sec.wrong'));
+  if(!PIN_RE.test(p2))return err(T('sec.badFormat'));
+  if(p2!==p3)return err(T('sec.mismatch'));
+  if(!pinRec&&!confirm(T('sec.warn')))return;
+  const rec=await GNSCrypto.pinRecord(p2);await store.setMeta('pin',rec);pinRec=rec;
+  $('pin1').value=$('pin2').value=$('pin3').value='';err('');renderSec();$('secState').textContent=T('sec.saved')};
+$('pinOff').onclick=async()=>{
+  if(!(await GNSCrypto.verifyPin($('pin1').value,pinRec))){$('pinErr').textContent=T('sec.wrong');return}
+  await store.setMeta('pin',null);pinRec=null;$('pin1').value=$('pin2').value=$('pin3').value='';$('pinErr').textContent='';renderSec();$('secState').textContent=T('sec.removed')};
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden'){hiddenAt=Date.now();return}
+  if(pinRec&&hiddenAt&&Date.now()-hiddenAt>60000)lockNow();
+  hiddenAt=0;if(applyRecurring())render()});
 
 /* ---------- Sauvegarde : fichier, chiffrement, Google Drive ---------- */
 const CFG=window.GNS_CONFIG||{};
@@ -759,11 +899,14 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.
   $('date').value=new Date().toISOString().slice(0,10);
   applyI18n();fillSettings();fillProv();fillCats();showDState();render();
   store=await GNSStorage.open();
+  try{pinRec=await store.getMeta('pin')||null}catch(e){pinRec=null}
+  if(pinRec)lockNow();
   try{const d=await store.load();st.cfg=d.cfg;st.tx=d.tx}
   catch(e){console.error(e);store=GNSStorage.memory();
     $('status').textContent=e.message==='schema-too-new'?T('err.dataNewer'):T('err.load')}
   try{const u=await store.getMeta('undo');if(u&&u.cfg){undoSnap=u;showUndo()}}catch(e){}
-  applyI18n();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();onbCheck();
+  applyRecurring();
+  applyI18n();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();onbCheck();renderSec();
 })();
 </script>
 </body>
