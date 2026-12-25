@@ -611,3 +611,116 @@ test('verrouillage : trop d\'essais bloque un moment ; « code oublié » efface
   assert.equal(await p.locator('#lock').isVisible(), false);
   await ctx.close();
 });
+
+/* ---------- Gestion des catégories personnalisées ---------- */
+async function addCustomExp(p, name, amount) {
+  await p.click('#tExp'); await p.selectOption('#cat', '__new'); await p.fill('#amount', String(amount)); await p.fill('#newCat', name);
+  await p.click('#f button.primary'); await idle(p);
+}
+async function catsScenario(p) {
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 500, cur: 'USD' });
+  await addCustomExp(p, 'Coiffure', 15);
+  await addCustomExp(p, 'Coiffure', 5);
+  await p.fill('#b-Coiffure', '100'); await p.locator('#b-Coiffure').blur(); await idle(p);
+  const tomorrow = isoOf(new Date(Date.now() + 2 * 864e5));
+  await p.selectOption('#rcat', 'Coiffure'); await p.fill('#ramt', '8'); await p.fill('#rstart', tomorrow); await p.click('#recF button.primary'); await idle(p);
+}
+const catRow = (p, name) => p.locator('#catList .cat-row', { hasText: name });
+
+test('catégories : renommer met à jour liste, budgets, tableau de bord, récurrence et survit au rechargement', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await catsScenario(p);
+  assert.match(await p.innerText('#catList'), /Coiffure\s*2 opération/);
+  await catRow(p, 'Coiffure').getByRole('button', { name: 'Renommer' }).click();
+  // nom déjà pris ou réservé : refus, rien ne change
+  await p.fill('#catEditInp', 'alimentation'); await p.click('#catSave');
+  await p.waitForFunction(() => /réservé/.test(document.getElementById('catErr').textContent));
+  await p.fill('#catEditInp', '   '); await p.click('#catSave');
+  await p.waitForFunction(() => /Écrivez/.test(document.getElementById('catErr').textContent));
+  await p.fill('#catEditInp', '  Salon  de coiffure '); await p.click('#catSave'); await idle(p);
+  await p.waitForFunction(() => /renommée/.test(document.getElementById('catStatus').textContent));
+  assert.match(await p.innerText('#catList'), /Salon de coiffure/);
+  assert.doesNotMatch(await p.innerText('#catList'), /^Coiffure/m);
+  assert.match(await p.innerText('#list'), /Salon de coiffure/);
+  assert.match(flat(await p.innerText('#legend')), /Salondecoiffure20,00\$US100%/);
+  assert.equal(await p.inputValue('[id="b-Salon de coiffure"]'), '100');
+  assert.equal(await p.locator('[id="b-Coiffure"]').count(), 0);
+  assert.ok((await p.locator('#rcat option').allTextContents()).includes('Salon de coiffure'));
+  assert.match(await p.innerText('#recList'), /Salon de coiffure/);
+  await p.reload(); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
+  assert.match(await p.innerText('#catList'), /Salon de coiffure/);
+  assert.match(await p.innerText('#list'), /Salon de coiffure/);
+  assert.equal(await p.inputValue('[id="b-Salon de coiffure"]'), '100');
+  assert.match(await p.innerText('#recList'), /Salon de coiffure/);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('catégories : doublon (casse différente) refusé, annulation sans effet', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 500, cur: 'USD' });
+  await addCustomExp(p, 'Coiffure', 15); await addCustomExp(p, 'Tontine', 5);
+  await catRow(p, 'Coiffure').getByRole('button', { name: 'Renommer' }).click();
+  await p.fill('#catEditInp', 'TONTINE'); await p.click('#catSave');
+  await p.waitForFunction(() => /déjà/.test(document.getElementById('catErr').textContent));
+  await p.getByRole('button', { name: 'Annuler' }).click();
+  assert.equal(await p.locator('#catEditInp').count(), 0);
+  assert.equal(await p.locator('#catList .cat-row').count(), 2);
+  await ctx.close();
+});
+
+test('catégories : suppression avec confirmation, opérations déplacées dans « Autre », budget supprimé', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await catsScenario(p);
+  const msgs = [];
+  p.once('dialog', d => { msgs.push(d.message()); d.dismiss(); });
+  await catRow(p, 'Coiffure').getByRole('button', { name: 'Supprimer' }).click();
+  await p.waitForTimeout(150);
+  assert.match(msgs[0], /2 opération\(s\) et 1 règle/);
+  assert.match(await p.innerText('#catList'), /Coiffure/);   // refus : rien n'a bougé
+  assert.match(await p.innerText('#list'), /Coiffure/);
+  p.once('dialog', d => d.accept());
+  await catRow(p, 'Coiffure').getByRole('button', { name: 'Supprimer' }).click(); await idle(p);
+  await p.waitForFunction(() => /supprimée/.test(document.getElementById('catStatus').textContent));
+  assert.doesNotMatch(await p.innerText('#catList'), /Coiffure/);
+  assert.match(await p.innerText('#list'), /Autre/);
+  assert.doesNotMatch(await p.innerText('#list'), /Coiffure/);
+  assert.match(flat(await p.innerText('#legend')), /Autres20,00\$US100%/);
+  assert.equal(await p.locator('[id="b-Coiffure"]').count(), 0);
+  assert.equal(await p.locator('#cat option[value="Coiffure"]').count(), 0);
+  assert.doesNotMatch(await p.innerText('#recList'), /Coiffure/);
+  await p.reload(); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
+  assert.match(await p.innerText('#catList'), /Aucune catégorie personnalisée/);
+  assert.match(flat(await p.innerText('#legend')), /Autres20,00\$US100%/);
+  assert.equal(await p.locator('[id="b-Coiffure"]').count(), 0);
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('catégories : suppression directe d\'une catégorie sans opération (pas de confirmation)', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 500, cur: 'USD' });
+  await addCustomExp(p, 'Tontine', 5);
+  await p.locator('#list li.tx button').first().click(); await idle(p);   // l'opération disparaît, la catégorie reste
+  assert.match(await p.innerText('#catList'), /Tontine\s*0 opération/);
+  let asked = false; p.on('dialog', d => { asked = true; d.accept(); });
+  await catRow(p, 'Tontine').getByRole('button', { name: 'Supprimer' }).click(); await idle(p);
+  await p.waitForFunction(() => /Aucune catégorie personnalisée/.test(document.getElementById('catList').textContent));
+  assert.equal(asked, false);
+  await ctx.close();
+});
+
+test('catégories : interface mobile 390 px, clair et sombre, cibles ≥ 44 px, sans débordement', async () => {
+  for (const scheme of ['light', 'dark']) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, colorScheme: scheme }); const p = await open(ctx);
+    await catsScenario(p);
+    await catRow(p, 'Coiffure').getByRole('button', { name: 'Renommer' }).click();
+    for (const sel of ['#catList input', '#catList button']) {
+      for (const b of await p.locator(sel).all()) assert.ok((await b.boundingBox()).height >= 43.5, sel);
+    }
+    const over = await p.evaluate(() => { const r = document.getElementById('catList').getBoundingClientRect(); return [document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll('#catList *')].filter(e => e.getBoundingClientRect().right > r.right + 1).length]; });
+    assert.deepEqual(over, [0, 0]);
+    if (process.env.GNS_SHOTS) await p.locator('#settings').screenshot({ path: path.join(process.env.GNS_SHOTS, `cats-${scheme}-mobile.png`) });
+    await ctx.close();
+  }
+});

@@ -155,6 +155,11 @@ details.full summary{cursor:pointer;font-weight:600;color:var(--accent);font-siz
 details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);font:inherit;padding:10px;resize:vertical;min-height:72px}
 .rec-row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-top:.5px solid var(--line)}
 .rec-row small{color:var(--muted);display:block;font-size:13px}
+.cat-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-top:.5px solid var(--line)}
+.cat-row small{color:var(--muted);display:block;font-size:13px}.cat-row b{overflow-wrap:anywhere}
+.cat-row.edit{grid-template-columns:minmax(0,1fr) auto auto}.cat-row.edit input{grid-column:1/-1}
+.cat-row button{min-height:44px;min-width:44px}.cat-row button.danger{color:var(--bad,#d70015)}
+@media(max-width:480px){.cat-row{grid-template-columns:1fr 1fr}.cat-row>div:first-child{grid-column:1/-1}}
 .rec-row:first-child{border-top:0}
 .badge{display:inline-block;font-size:12px;color:var(--accent);margin-left:6px}
 @media print{
@@ -297,6 +302,11 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
         <h3 style="font:600 15px var(--body);margin:16px 0 0" data-i18n="settings.rates">Taux de change</h3>
         <p class="hint" data-i18n="settings.ratesHint"></p>
         <div id="rates"></div>
+        <h3 style="font:600 15px var(--body);margin:18px 0 0" data-i18n="cats.title">Catégories de dépenses</h3>
+        <p class="hint" data-i18n="cats.hint"></p>
+        <div id="catList"></div>
+        <p class="err" id="catErr" role="alert"></p>
+        <p class="hint" id="catStatus" role="status"></p>
         <h3 style="font:600 15px var(--body);margin:18px 0 0" data-i18n="sec.title">Verrouillage par code</h3>
         <p class="hint" data-i18n="sec.hint"></p>
         <p class="hint" id="secState" role="status"></p>
@@ -437,6 +447,47 @@ function fillSettings(){
   const cs=C.currencies(country(),L.CURRENCIES);
   $('cur').replaceChildren(...cs.map(c=>el('option',{value:c,textContent:c})));$('cur').value=dcur();
   const keep=$('acur').value;$('acur').replaceChildren(...cs.map(c=>el('option',{value:c,textContent:c})));if(keep&&cs.includes(keep))$('acur').value=keep}
+/* ---------- Catégories personnalisées : renommer / supprimer (logique pure dans lib.js) ---------- */
+let catEdit=null;   // {name, value} pendant le renommage d'une catégorie
+const reservedNames=()=>[...L.EXP_CATS,...L.INC_CATS].map(c=>T('cat.'+c));
+async function commitCats(res){
+  const p=store.replaceAll({cfg:res.cfg,tx:res.txs});run(p);await p;   // une seule écriture : jamais d'état à moitié écrit
+  st.cfg=res.cfg;st.tx=res.txs}
+function afterCatChange(from,to){
+  if(st.sel===from)st.sel=to;
+  const cur=$('cat').value,rc=$('rcat').value;catEdit=null;
+  document.activeElement&&document.activeElement.blur&&document.activeElement.blur();fillCats(cur===from?to:cur);render();renderCats(true);if(rc===from&&to)$('rcat').value=to}
+async function catRename(from){
+  let name;
+  try{name=L.checkCatName(st.cfg,catEdit.value,from,reservedNames())}catch(e){$('catErr').textContent=T('cats.err.'+e.message.slice(4));return}
+  try{
+    const res=L.renameCustomCat(st.cfg,st.tx,from,name,reservedNames());
+    await commitCats(res);$('catErr').textContent='';afterCatChange(from,res.name);$('catStatus').textContent=T('cats.renamed',{name:res.name})
+  }catch(e){$('catErr').textContent=e.message.startsWith('cat-')?T('cats.err.'+e.message.slice(4)):T('cats.saveFail')}}
+async function catDelete(name){
+  const u=L.catUsage(st.cfg,st.tx,name);
+  if((u.tx||u.recurring)&&!confirm(T('cats.confirmDelete',{name,n:u.tx,r:u.recurring})))return;
+  try{
+    const res=L.deleteCustomCat(st.cfg,st.tx,name);
+    await commitCats(res);$('catErr').textContent='';afterCatChange(name,'');
+    $('catStatus').textContent=res.moved?T('cats.deletedMoved',{name,n:res.moved}):T('cats.deleted',{name})
+  }catch(e){$('catErr').textContent=e.message.startsWith('cat-')?T('cats.err.'+e.message.slice(4)):T('cats.saveFail')}}
+function renderCats(force){
+  const box=$('catList');if(!force&&box.contains(document.activeElement)&&box.querySelector('input'))return;
+  const list=st.cfg.customCats||[];
+  box.replaceChildren(...(list.length?list.map(c=>{
+    if(catEdit&&catEdit.name===c){
+      const inp=el('input',{type:'text',maxLength:40,value:catEdit.value,id:'catEditInp',ariaLabel:T('cats.nameAria',{cat:c})});
+      inp.oninput=()=>{catEdit.value=inp.value};
+      inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();catRename(c)}else if(e.key==='Escape'){catEdit=null;$('catErr').textContent='';renderCats(true)}};
+      const ok=el('button',{className:'primary',type:'button',textContent:T('cats.save'),id:'catSave'}),no=el('button',{type:'button',className:'ghost',textContent:T('cats.cancel')});
+      ok.onclick=()=>catRename(c);no.onclick=()=>{catEdit=null;$('catErr').textContent='';renderCats(true)};
+      return el('div',{className:'cat-row edit'},inp,ok,no)}
+    const n=st.tx.filter(t=>t.cat===c).length;
+    const rn=el('button',{type:'button',textContent:T('cats.rename'),ariaLabel:T('cats.renameAria',{cat:c})}),dl=el('button',{type:'button',className:'danger',textContent:T('cats.delete'),ariaLabel:T('cats.deleteAria',{cat:c})});
+    rn.onclick=()=>{catEdit={name:c,value:c};$('catErr').textContent='';$('catStatus').textContent='';renderCats(true);const i=$('catEditInp');if(i){i.focus();i.select()}};
+    dl.onclick=()=>catDelete(c);
+    return el('div',{className:'cat-row'},el('div',{},el('b',{textContent:c}),el('small',{textContent:T('cats.usage',{n})})),rn,dl)}):[el('span',{className:'hint',textContent:T('cats.none')})]))}
 function renderRates(){
   const box=$('rates');if(box.contains(document.activeElement))return;
   const need=new Set([dcur(),...accs().map(a=>a.cur)]);if(need.has('XAF'))need.add('EUR');need.delete('USD');   // le franc CFA suit l'euro : on propose les deux
@@ -484,7 +535,7 @@ function renderAccs(){
 }
 const nm=id=>(accs().find(a=>a.id===id)||{name:T('tx.deletedAcc')}).name;
 function render(){
-  renderAccs();renderRates();renderRec();
+  renderAccs();renderRates();renderCats();renderRec();
   renderDashEarly();
   const mt=st.tx.filter(t=>monthOf(t)===st.month);
   const cf=st.by==='cat'?st.sel:'';

@@ -361,3 +361,94 @@ test('parseSms : date future ou invalide ignorée', () => {
   assert.equal(L.parseSms('Reçu 5 USD le 31/02/2026').date, '');
   assert.equal(L.parseSms('Reçu 5 USD le 01/01/2999').date, '');
 });
+
+/* ---------- Catégories personnalisées : renommer / supprimer ---------- */
+const catFix = () => ({
+  cfg: cfg({ customCats: ['Coiffure', 'Tontine'], budgets: { food: 50, Coiffure: 20, Tontine: 10 }, recurring: [{ id: 'r1', type: 'exp', amount: 5, freq: 'monthly', start: '2026-01-01', end: '', lastRun: '', acc: 'a', cat: 'Coiffure', note: '' }, { id: 'r2', type: 'exp', amount: 5, freq: 'monthly', start: '2026-01-01', end: '', lastRun: '', acc: 'a', cat: 'food', note: '' }] }),
+  txs: [tx({ id: 't1', type: 'exp', amount: 3, cat: 'Coiffure' }), tx({ id: 't2', type: 'exp', amount: 4, cat: 'Coiffure' }), tx({ id: 't3', type: 'exp', amount: 9, cat: 'food' }), tx({ id: 't4', type: 'inc', amount: 9, cat: 'salary' })],
+});
+const errOf = f => { try { f(); } catch (e) { return e.message; } return null; };
+
+test('renameCustomCat : met à jour liste, budget, opérations et récurrences', () => {
+  const { cfg: c, txs } = catFix();
+  const r = L.renameCustomCat(c, txs, 'Coiffure', '  Salon   de coiffure ');
+  assert.equal(r.name, 'Salon de coiffure');
+  assert.deepEqual(r.cfg.customCats, ['Salon de coiffure', 'Tontine']);
+  assert.deepEqual(r.cfg.budgets, { food: 50, Tontine: 10, 'Salon de coiffure': 20 });
+  assert.deepEqual(r.txs.map(t => t.cat), ['Salon de coiffure', 'Salon de coiffure', 'food', 'salary']);
+  assert.deepEqual(r.cfg.recurring.map(x => x.cat), ['Salon de coiffure', 'food']);
+  // les alertes de budget suivent le nouveau nom
+  const al = L.alerts({ ...r.cfg, budgets: { 'Salon de coiffure': 5 } }, r.txs.map(t => ({ ...t, acc: 'a' })), '2026-12');
+  assert.equal(al[0].cat, 'Salon de coiffure');
+});
+
+test('renameCustomCat : n\'altère pas ses arguments', () => {
+  const { cfg: c, txs } = catFix();
+  const before = JSON.stringify([c, txs]);
+  L.renameCustomCat(c, txs, 'Coiffure', 'Salon');
+  L.deleteCustomCat(c, txs, 'Coiffure');
+  assert.equal(JSON.stringify([c, txs]), before);
+});
+
+test('renameCustomCat : refus (vide, réservé, doublon insensible à la casse, inconnu)', () => {
+  const { cfg: c, txs } = catFix();
+  assert.equal(errOf(() => L.renameCustomCat(c, txs, 'Coiffure', '   ')), 'cat-empty');
+  assert.equal(errOf(() => L.renameCustomCat(c, txs, 'Coiffure', 'food')), 'cat-reserved');
+  assert.equal(errOf(() => L.renameCustomCat(c, txs, 'Coiffure', 'TRANSFER')), 'cat-reserved');
+  assert.equal(errOf(() => L.renameCustomCat(c, txs, 'Coiffure', 'Alimentation', ['alimentation'])), 'cat-reserved');
+  assert.equal(errOf(() => L.renameCustomCat(c, txs, 'Coiffure', 'tontine')), 'cat-duplicate');
+  assert.equal(errOf(() => L.renameCustomCat(c, txs, 'Inconnue', 'X')), 'cat-unknown');
+  assert.equal(errOf(() => L.renameCustomCat(c, txs, 'food', 'X')), 'cat-unknown');   // prédéfinie : non renommable
+});
+
+test('renameCustomCat : changer seulement la casse est permis ; nom tronqué à 40 caractères', () => {
+  const { cfg: c, txs } = catFix();
+  const r = L.renameCustomCat(c, txs, 'Coiffure', 'COIFFURE');
+  assert.deepEqual(r.cfg.customCats, ['COIFFURE', 'Tontine']);
+  assert.equal(r.cfg.budgets.COIFFURE, 20);
+  assert.equal(r.cfg.budgets.Coiffure, undefined);
+  assert.equal(L.renameCustomCat(c, txs, 'Coiffure', 'x'.repeat(60)).name.length, 40);
+  const same = L.renameCustomCat(c, txs, 'Coiffure', 'Coiffure');
+  assert.deepEqual(same.cfg.budgets, c.budgets);
+});
+
+test('renameCustomCat : catégorie inutilisée, sans budget', () => {
+  const c = cfg({ customCats: ['Vide'] });
+  const r = L.renameCustomCat(c, [], 'Vide', 'Autre chose');
+  assert.deepEqual(r.cfg.customCats, ['Autre chose']);
+  assert.deepEqual(r.cfg.budgets, {});
+});
+
+test('deleteCustomCat : opérations et récurrences passent dans « other », budget supprimé', () => {
+  const { cfg: c, txs } = catFix();
+  const r = L.deleteCustomCat(c, txs, 'Coiffure');
+  assert.equal(r.moved, 2); assert.equal(r.movedRecurring, 1);
+  assert.deepEqual(r.cfg.customCats, ['Tontine']);
+  assert.deepEqual(r.cfg.budgets, { food: 50, Tontine: 10 });
+  assert.deepEqual(r.txs.map(t => t.cat), ['other', 'other', 'food', 'salary']);
+  assert.deepEqual(r.cfg.recurring.map(x => x.cat), ['other', 'food']);
+});
+
+test('deleteCustomCat : catégorie inutilisée, inconnue ou prédéfinie', () => {
+  const { cfg: c, txs } = catFix();
+  const r = L.deleteCustomCat(c, txs, 'Tontine');
+  assert.equal(r.moved, 0);
+  assert.equal(r.txs.length, txs.length);
+  assert.equal(errOf(() => L.deleteCustomCat(c, txs, 'food')), 'cat-unknown');
+  assert.equal(errOf(() => L.deleteCustomCat(c, txs, 'Nope')), 'cat-unknown');
+});
+
+test('catUsage : compte opérations, récurrences et budget', () => {
+  const { cfg: c, txs } = catFix();
+  assert.deepEqual(L.catUsage(c, txs, 'Coiffure'), { tx: 2, recurring: 1, budget: true });
+  assert.deepEqual(L.catUsage(c, txs, 'Zzz'), { tx: 0, recurring: 0, budget: false });
+});
+
+test('le résultat d\'un renommage reste valide après sanitizeCfg', () => {
+  const { cfg: c, txs } = catFix();
+  const r = L.renameCustomCat(c, txs, 'Coiffure', 'Salon');
+  const s = L.sanitizeCfg(r.cfg);
+  assert.deepEqual(s.customCats, ['Salon', 'Tontine']);
+  assert.equal(s.budgets.Salon, 20);
+  assert.equal(s.recurring[0].cat, 'Salon');
+});

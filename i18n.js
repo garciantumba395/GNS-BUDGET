@@ -58,6 +58,11 @@
 
     'hello': 'Bonjour, {name}', 'kind.other': 'Autre source de revenus', 'prov.otherSource': 'Autre source',
     'settings.name': 'Votre nom', 'settings.birth': 'Date de naissance',
+    'cats.title': 'Catégories de dépenses', 'cats.hint': 'Vos catégories personnalisées. Les catégories prédéfinies (logement, alimentation…) ne peuvent pas être modifiées.', 'cats.none': 'Aucune catégorie personnalisée. Ajoutez-en une avec « Autre dépense… » dans le formulaire.',
+    'cats.rename': 'Renommer', 'cats.renameAria': 'Renommer la catégorie {cat}', 'cats.delete': 'Supprimer', 'cats.deleteAria': 'Supprimer la catégorie {cat}', 'cats.nameAria': 'Nouveau nom de la catégorie {cat}', 'cats.save': 'Enregistrer', 'cats.cancel': 'Annuler',
+    'cats.usage': '{n} opération(s)', 'cats.err.empty': 'Écrivez le nom de la catégorie.', 'cats.err.reserved': 'Ce nom est réservé à une catégorie prédéfinie.', 'cats.err.duplicate': 'Une catégorie porte déjà ce nom.', 'cats.err.unknown': 'Cette catégorie n’existe plus.',
+    'cats.renamed': 'Catégorie renommée : {name}.', 'cats.deleted': 'Catégorie « {name} » supprimée.', 'cats.deletedMoved': 'Catégorie « {name} » supprimée ; {n} opération(s) déplacée(s) dans « Autre ».',
+    'cats.confirmDelete': 'Supprimer la catégorie « {name} » ?\n{n} opération(s) et {r} règle(s) récurrente(s) l’utilisent : elles seront déplacées dans « Autre ». Son budget sera supprimé.', 'cats.saveFail': 'Impossible d’enregistrer : rien n’a été modifié.',
     'cat.new': '➕ Autre dépense…', 'cat.newName': 'Nom de la dépense', 'cat.newPh': 'Ex. coiffure, tontine, réparation moto', 'cat.needName': 'Écrivez le nom de la dépense.',
     'dash.cumul': 'Total cumulé de tous mes comptes', 'dash.cumulKinds': 'Par type de source',
     'onb.title': 'Bienvenue sur GNS Budget', 'onb.intro': 'Quelques informations pour démarrer. Cela prend une minute.',
@@ -165,6 +170,11 @@
 
     'hello': 'Hello, {name}', 'kind.other': 'Other income source', 'prov.otherSource': 'Other source',
     'settings.name': 'Your name', 'settings.birth': 'Date of birth',
+    'cats.title': 'Expense categories', 'cats.hint': 'Your custom categories. Built-in categories (housing, food…) cannot be changed.', 'cats.none': 'No custom category. Add one with “Other expense…” in the form.',
+    'cats.rename': 'Rename', 'cats.renameAria': 'Rename category {cat}', 'cats.delete': 'Delete', 'cats.deleteAria': 'Delete category {cat}', 'cats.nameAria': 'New name for category {cat}', 'cats.save': 'Save', 'cats.cancel': 'Cancel',
+    'cats.usage': '{n} transaction(s)', 'cats.err.empty': 'Write the category name.', 'cats.err.reserved': 'This name is reserved for a built-in category.', 'cats.err.duplicate': 'A category already has this name.', 'cats.err.unknown': 'This category no longer exists.',
+    'cats.renamed': 'Category renamed: {name}.', 'cats.deleted': 'Category “{name}” deleted.', 'cats.deletedMoved': 'Category “{name}” deleted; {n} transaction(s) moved to “Other”.',
+    'cats.confirmDelete': 'Delete category “{name}”?\n{n} transaction(s) and {r} recurring rule(s) use it: they will be moved to “Other”. Its budget will be deleted.', 'cats.saveFail': 'Could not save: nothing was changed.',
     'cat.new': '➕ Other expense…', 'cat.newName': 'Expense name', 'cat.newPh': 'E.g. haircut, savings group, motorbike repair', 'cat.needName': 'Write the name of the expense.',
     'dash.cumul': 'Combined total of all my accounts', 'dash.cumulKinds': 'By type of source',
     'onb.title': 'Welcome to GNS Budget', 'onb.intro': 'A few details to get started. It takes a minute.',
