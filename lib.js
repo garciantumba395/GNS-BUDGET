@@ -54,15 +54,75 @@
     return a && isCur(a.cur) ? a.cur : displayCur(cfg);
   }
 
-  /* Variation d'un compte due aux opérations, dans la devise du compte. */
-  function flow(acc, txs) {
-    let n = 0;
-    for (const t of txs) {
-      if (t.acc === acc.id) n += t.type === 'inc' ? t.amount : -t.amount;
-      if (t.type === 'trf' && t.to === acc.id) n += t.amountTo != null ? t.amountTo : t.amount;
+  /* ---------- Index des opérations (performance) ----------
+     Avec des dizaines de milliers d'opérations, recalculer soldes et totaux par un parcours complet à chaque affichage
+     est trop lent sur un téléphone modeste. L'index regroupe les opérations par mois (dans l'ordre d'origine) et
+     garde, par mois, des sommes par (type, compte, catégorie), ainsi que la variation de chaque compte.
+     Il est mémorisé par tableau et complété seulement des nouvelles opérations quand on ne fait qu'ajouter à la fin
+     (st.tx.push) ; un tableau remplacé (suppression, restauration) est réindexé une fois.
+     Contrat : on ne modifie pas une opération déjà présente dans le tableau (l'application ne fait qu'ajouter, supprimer, remplacer). */
+  const INDEX = new WeakMap();
+
+  function indexAdd(ix, t) {
+    const f = ix.flows;
+    f.set(t.acc, (f.get(t.acc) || 0) + (t.type === 'inc' ? t.amount : -t.amount));
+    if (t.type === 'trf' && t.to !== undefined) f.set(t.to, (f.get(t.to) || 0) + (t.amountTo != null ? t.amountTo : t.amount));
+    const m = t.date.slice(0, 7);
+    let mo = ix.months.get(m);
+    if (!mo) { mo = { txs: [], groups: new Map() }; ix.months.set(m, mo); }
+    mo.txs.push(t);
+    if (t.type === 'inc' || t.type === 'exp') {
+      const k = t.type + '\u0000' + t.acc + '\u0000' + t.cat;
+      let g = mo.groups.get(k);
+      if (!g) { g = { type: t.type, acc: t.acc, cat: t.cat, sum: 0, n: 0 }; mo.groups.set(k, g); }
+      g.sum += t.amount; g.n++;
     }
-    return n;
   }
+
+  function txIndex(txs) {
+    let ix = INDEX.get(txs);
+    if (ix && (ix.n > txs.length || (ix.n > 0 && txs[ix.n - 1] !== ix.last))) ix = null;   // tableau modifié autrement qu'en fin : on repart de zéro
+    if (!ix) { ix = { n: 0, last: null, flows: new Map(), months: new Map() }; INDEX.set(txs, ix); }
+    for (let i = ix.n; i < txs.length; i++) indexAdd(ix, txs[i]);
+    ix.n = txs.length; ix.last = txs.length ? txs[txs.length - 1] : null;
+    return ix;
+  }
+
+  /* Opérations d'un mois (AAAA-MM), dans l'ordre du tableau. Ne pas modifier le tableau rendu. */
+  const monthTx = (txs, month) => { const mo = txIndex(txs).months.get(month); return mo ? mo.txs : []; };
+
+  /* Total des revenus ('inc') ou dépenses ('exp') d'un mois, converti dans la devise d'affichage (NaN si un taux manque).
+     `cat` (facultatif) restreint à une catégorie. */
+  function monthTotal(txs, cfg, month, type, cat) {
+    const mo = txIndex(txs).months.get(month), to = displayCur(cfg);
+    let s = 0;
+    if (mo) for (const g of mo.groups.values()) {
+      if (g.type !== type || (cat !== undefined && g.cat !== cat)) continue;
+      s += conv(g.sum, curOfAccount(cfg, g.acc), to, cfg.rates);
+    }
+    return s;
+  }
+
+  /* Les `n` plus grosses dépenses des mois donnés (converties), filtrées par `keep(t)` ; les montants sans taux sont ignorés. */
+  function topExpenses(txs, cfg, months, n, keep) {
+    const ix = txIndex(txs), to = displayCur(cfg), out = [];
+    for (const m of new Set(months)) {
+      const mo = ix.months.get(m);
+      if (!mo) continue;
+      for (const t of mo.txs) {
+        if (t.type !== 'exp' || (keep && !keep(t))) continue;
+        const v = conv(t.amount, curOfAccount(cfg, t.acc), to, cfg.rates);
+        if (!Number.isFinite(v)) continue;
+        if (out.length === n && v <= out[n - 1].v) continue;
+        let i = out.length; while (i > 0 && out[i - 1].v < v) i--;
+        out.splice(i, 0, { t, v }); if (out.length > n) out.pop();
+      }
+    }
+    return out;
+  }
+
+  /* Variation d'un compte due aux opérations, dans la devise du compte. */
+  function flow(acc, txs) { return txIndex(txs).flows.get(acc.id) || 0; }
 
   const balance = (acc, txs) => round2((+acc.balance || 0) + flow(acc, txs));
 
@@ -111,14 +171,18 @@
   /* Dépenses des mois donnés, regroupées par catégorie (by 'cat') ou par compte (by 'acc'),
      converties dans la devise d'affichage. Les dépenses sans taux de change sont comptées à part (missing). */
   function breakdown(txs, cfg, months, by) {
-    const set = new Set(months), to = displayCur(cfg), sums = new Map();
+    const ix = txIndex(txs), to = displayCur(cfg), sums = new Map();
     let missing = 0;
-    for (const t of txs) {
-      if (t.type !== 'exp' || !set.has(t.date.slice(0, 7))) continue;
-      const v = conv(t.amount, curOfAccount(cfg, t.acc), to, cfg.rates);
-      if (!Number.isFinite(v)) { missing++; continue; }
-      const k = by === 'acc' ? t.acc : t.cat;
-      sums.set(k, (sums.get(k) || 0) + v);
+    for (const m of new Set(months)) {
+      const mo = ix.months.get(m);
+      if (!mo) continue;
+      for (const g of mo.groups.values()) {
+        if (g.type !== 'exp') continue;
+        const v = conv(g.sum, curOfAccount(cfg, g.acc), to, cfg.rates);
+        if (!Number.isFinite(v)) { missing += g.n; continue; }
+        const k = by === 'acc' ? g.acc : g.cat;
+        sums.set(k, (sums.get(k) || 0) + v);
+      }
     }
     const total = [...sums.values()].reduce((a, b) => a + b, 0);
     const rows = [...sums].map(([key, a]) => ({ key, amount: round2(a), pct: total ? a / total : 0 }))
@@ -310,10 +374,9 @@
   /* ---------- Alertes : budgets presque atteints ou dépassés, soldes bas ---------- */
   function alerts(cfg, txs, month) {
     const out = [], to = displayCur(cfg);
-    const mt = txs.filter(t => t.type === 'exp' && t.date.slice(0, 7) === month);
     for (const [cat, b] of Object.entries(cfg.budgets || {})) {
       if (!(+b > 0)) continue;
-      const spent = sumConverted(mt.filter(t => t.cat === cat), cfg);
+      const spent = monthTotal(txs, cfg, month, 'exp', cat);
       if (!Number.isFinite(spent) || spent <= 0) continue;
       const pct = spent / b;
       if (pct > 1) out.push({ kind: 'over', cat, spent: round2(spent), budget: +b, pct });
@@ -478,6 +541,7 @@
 
   const api = {
     SCHEMA, CURRENCIES, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
+    monthTx, monthTotal, topExpenses,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
     currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
   };

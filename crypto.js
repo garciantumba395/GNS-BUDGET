@@ -7,8 +7,17 @@
   const ITER_MIN = 100000, ITER_MAX = 2000000;   // bornes acceptées à la lecture (évite un fichier piégé très lent)
   const enc = new TextEncoder(), dec = new TextDecoder();
 
-  const b64 = u8 => { let s = ''; u8.forEach(b => { s += String.fromCharCode(b); }); return btoa(s); };
-  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  /* Base64 par lots : la concaténation caractère par caractère était très lente sur une grosse sauvegarde (plusieurs Mo). */
+  const b64 = u8 => {
+    const parts = [];
+    for (let i = 0; i < u8.length; i += 0x8000) parts.push(String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)));
+    return btoa(parts.join(''));
+  };
+  const unb64 = s => {
+    const bin = atob(s), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
 
   async function deriveKey(pass, salt, iter) {
     const base = await C.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
