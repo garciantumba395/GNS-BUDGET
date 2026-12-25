@@ -1,8 +1,8 @@
 // Cache d'abord, revalidation en arrière-plan (stale-while-revalidate) : l'application s'ouvre tout de suite,
 // même hors ligne ou sur une connexion très lente, et se met à jour discrètement.
 // Une nouvelle version (nom de cache changé) s'installe en attente ; la page propose « Mise à jour disponible — Recharger ».
-const CACHE = 'gns-budget-v7';
-const FILES = ['./', 'index.html', 'config.js', 'lib.js', 'catalog.js', 'i18n.js', 'storage.js', 'crypto.js', 'drive.js', 'confidentialite.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo-mark.png'];
+const CACHE = 'gns-budget-v8';
+const FILES = ['./', 'index.html', 'native.js', 'config.js', 'lib.js', 'catalog.js', 'i18n.js', 'storage.js', 'crypto.js', 'drive.js', 'confidentialite.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'logo-mark.png'];
 
 // Réponse sûre à mettre en cache : 200 complète, même origine, ni redirection ni page de portail captif (HTML au lieu d'un script/image).
 function cacheable(req, r) {
