@@ -283,12 +283,16 @@ test('dueTransactions : ignore une règle dont le compte a été supprimé', () 
   assert.equal(L.dueTransactions(c, [], '2026-12-24').tx.length, 0);
 });
 
-test('dueTransactions : plafonne à 60 échéances par passage (règle très ancienne)', () => {
+test('dueTransactions : plus de 24 échéances manquées => rien n\'est créé sans confirmation (changé : plus de plafond silencieux de 60)', () => {
   const c = cfg({ accounts: [acc('a', 'USD')], recurring: [rule({ freq: 'weekly', start: '2020-01-01' })] });
   const r = L.dueTransactions(c, [], '2026-12-24');
-  assert.equal(r.tx.length, 60);
-  const again = L.dueTransactions({ ...c, recurring: r.recurring }, r.tx, '2026-12-24');
-  assert.equal(again.tx.length, 60);   // le rattrapage continue au passage suivant
+  assert.equal(r.tx.length, 0);
+  assert.equal(r.changed, false);
+  assert.equal(r.pending.length, 1);
+  assert.equal(r.pending[0].count, 365);
+  const ok = L.dueTransactions(c, [], '2026-12-24', { confirm: [c.recurring[0].id] });
+  assert.equal(ok.tx.length, 365);   // confirmé : toutes les échéances, pas de plafond caché
+  assert.equal(L.dueTransactions({ ...c, recurring: ok.recurring }, ok.tx, '2026-12-24').tx.length, 0);
 });
 
 test('upcoming : échéances des 30 prochains jours, triées', () => {

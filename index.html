@@ -408,7 +408,36 @@ const lang=()=>st.cfg.lang||I.detect(navigator.language);
 const country=()=>st.cfg.country||tzCountry();
 const T=(k,v)=>I.t(lang(),k,v);
 const loc=()=>I.LOCALES[lang()]||'fr-FR';
-function run(p){const q=p.then(()=>scheduleDrive(),e=>{console.error(e);$('status').textContent=T('err.save')}).finally(()=>pending.delete(q));pending.add(q)}
+function run(p,onFail){const q=p.then(()=>scheduleDrive(),e=>{console.error(e);$('status').textContent=T('err.save');(onFail||saveFailed)(e)}).finally(()=>pending.delete(q));pending.add(q)}
+/* ---------- Intégrité : alertes d'écriture, bandeaux, synchronisation entre onglets ---------- */
+/* Alerte visible (role=alert) juste après le formulaire concerné. */
+function alertNear(form,msg){
+  let a=form.nextElementSibling;
+  if(!a||!a.classList.contains('save-alert')){a=el('p',{className:'save-alert hint',role:'alert'});a.style.cssText='color:var(--neg,#c0392b);font-weight:600;margin:8px 0';form.after(a)}
+  a.textContent=msg;a.hidden=!msg;return a}
+/* Échec d'écriture sans formulaire dédié : on relit l'état réel du stockage (annule la modification en mémoire) et on alerte en haut de page. */
+async function saveFailed(){
+  try{await resync()}catch(e){}
+  const a=alertNear($('local'),T('err.save'));a.id='saveAlert'}
+function notice(id,...kids){
+  let box=$('notices');if(!box){box=el('div',{id:'notices',className:'noprint'});$('local').before(box)}
+  let n=$(id);if(!n){n=el('div',{id,className:'card',role:'status'});n.style.cssText='margin:0 0 12px;font-size:14px';box.append(n)}
+  n.replaceChildren(...kids);return n}
+/* Lignes écartées par une migration ou une restauration : bandeau fermable + téléchargement des lignes. */
+function showDropped(rows){
+  if(!rows||!rows.length){dismissNotice('droppedNotice');return}
+  const dl=el('button',{textContent:T('mig.download')}),cl=el('button',{textContent:T('mig.close')});
+  dl.onclick=()=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(rows,null,1)],{type:'application/json'})),download:'gns-budget-lignes-ecartees.json'});document.body.append(a);a.click();a.remove()};
+  cl.onclick=()=>{dismissNotice('droppedNotice');run(store.setMeta('dropped',null))};
+  notice('droppedNotice',el('p',{textContent:T('mig.dropped',{n:rows.length})}),el('div',{className:'bar'},dl,cl))}
+function dismissNotice(id){const n=$(id);if(n)n.remove()}
+/* Resynchronise la mémoire avec le stockage : après l'écriture d'un autre onglet, ou après un échec d'écriture. */
+let resyncing=null;
+function resync(){
+  if(resyncing)return resyncing;
+  resyncing=(async()=>{await window.gnsIdle();const d=await store.read();st.cfg=d.cfg;st.tx=d.tx;
+    applyI18n();fillSettings();fillCats();render();renderCats();updateProfile()})().finally(()=>{resyncing=null});
+  return resyncing}
 window.gnsIdle=()=>Promise.allSettled([...pending]);
 const noDec=c=>c==='CDF'||c==='XAF';
 const fmtC=(n,c)=>Number.isFinite(n)?new Intl.NumberFormat(loc(),{style:'currency',currency:c,maximumFractionDigits:noDec(c)?0:2}).format(n):'—';
@@ -450,9 +479,11 @@ function fillSettings(){
 /* ---------- Catégories personnalisées : renommer / supprimer (logique pure dans lib.js) ---------- */
 let catEdit=null;   // {name, value} pendant le renommage d'une catégorie
 const reservedNames=()=>[...L.EXP_CATS,...L.INC_CATS].map(c=>T('cat.'+c));
-async function commitCats(res){
-  const p=store.replaceAll({cfg:res.cfg,tx:res.txs});run(p);await p;   // une seule écriture : jamais d'état à moitié écrit
-  st.cfg=res.cfg;st.tx=res.txs}
+/* `compute({cfg,tx})` s'applique aux données ACTUELLES du stockage (lues dans la même transaction que l'écriture) :
+   un onglet périmé n'efface jamais ce qu'un autre onglet a écrit. */
+async function commitCats(compute){
+  const p=store.transform(cur=>{const res=compute(cur);return {cfg:res.cfg,tx:res.txs,res}});run(p);
+  const out=await p;st.cfg=out.cfg;st.tx=out.tx;return out.res}
 function afterCatChange(from,to){
   if(st.sel===from)st.sel=to;
   const cur=$('cat').value,rc=$('rcat').value;catEdit=null;
@@ -461,15 +492,13 @@ async function catRename(from){
   let name;
   try{name=L.checkCatName(st.cfg,catEdit.value,from,reservedNames())}catch(e){$('catErr').textContent=T('cats.err.'+e.message.slice(4));return}
   try{
-    const res=L.renameCustomCat(st.cfg,st.tx,from,name,reservedNames());
-    await commitCats(res);$('catErr').textContent='';afterCatChange(from,res.name);$('catStatus').textContent=T('cats.renamed',{name:res.name})
+    const res=await commitCats(cur=>L.renameCustomCat(cur.cfg,cur.tx,from,name,reservedNames()));$('catErr').textContent='';afterCatChange(from,res.name);$('catStatus').textContent=T('cats.renamed',{name:res.name})
   }catch(e){$('catErr').textContent=e.message.startsWith('cat-')?T('cats.err.'+e.message.slice(4)):T('cats.saveFail')}}
 async function catDelete(name){
   const u=L.catUsage(st.cfg,st.tx,name);
   if((u.tx||u.recurring)&&!confirm(T('cats.confirmDelete',{name,n:u.tx,r:u.recurring})))return;
   try{
-    const res=L.deleteCustomCat(st.cfg,st.tx,name);
-    await commitCats(res);$('catErr').textContent='';afterCatChange(name,'');
+    const res=await commitCats(cur=>L.deleteCustomCat(cur.cfg,cur.tx,name));$('catErr').textContent='';afterCatChange(name,'');
     $('catStatus').textContent=res.moved?T('cats.deletedMoved',{name,n:res.moved}):T('cats.deleted',{name})
   }catch(e){$('catErr').textContent=e.message.startsWith('cat-')?T('cats.err.'+e.message.slice(4)):T('cats.saveFail')}}
 function renderCats(force){
@@ -547,7 +576,7 @@ function render(){
     .map(([a,b])=>el('div',{className:'tile'},el('small',{textContent:a}),el('b',{textContent:b}))));
   const li=[...shown].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).map(t=>{
     const del=el('button',{className:'ghost',textContent:T('tx.delete'),title:T('tx.deleteTitle')});
-    del.onclick=()=>{st.tx=st.tx.filter(x=>x.id!==t.id);run(store.del(t.id));render()};
+    del.onclick=()=>{st.tx=st.tx.filter(x=>x.id!==t.id);run(store.del(t.id),()=>{if(!st.tx.some(x=>x.id===t.id))st.tx.push(t);alertNear($('f'),T('err.saveTx'));render()});render()};
     return el('li',{className:'tx'},
       el('div',{},el('b',{textContent:t.type==='trf'?T('tx.transferLine',{from:nm(t.acc),to:nm(t.to)}):catName(t.cat)},...(t.id.startsWith('r-')?[el('span',{className:'badge',textContent:'↻',title:T('rec.title')})]:[])),el('small',{textContent:dateStr(t.date)+(t.type!=='trf'&&t.acc?' · '+nm(t.acc):'')+(t.note?' · '+t.note:'')})),
       el('span',{className:'amt '+t.type,textContent:(t.type==='inc'?'+':t.type==='exp'?'−':'')+fmtC(t.amount,curOf(t.acc))+(t.type==='trf'&&t.amountTo!=null&&curOf(t.to)!==curOf(t.acc)?' → '+fmtC(t.amountTo,curOf(t.to)):'')}),del)});
@@ -578,7 +607,8 @@ $('akind').onchange=fillProv;
 $('cat').onchange=()=>{$('newCatWrap').hidden=$('cat').value!=='__new';if(!$('newCatWrap').hidden)$('newCat').focus()};
 $('af').onsubmit=e=>{e.preventDefault();const kind=$('akind').value,provider=$('aprov').value||provOther(kind)||'';
   const a={id:L.newId(),kind,provider,name:$('aname').value.trim()||provider,balance:+$('abal').value||0,cur:$('acur').value};
-  st.cfg.accounts=[...accs(),a];run(store.saveCfg(st.cfg));$('aname').value='';$('abal').value='';render()};
+  const prevAccs=accs();st.cfg.accounts=[...prevAccs,a];alertNear($('af'),'');
+  run(store.saveCfg(st.cfg),()=>{st.cfg.accounts=prevAccs;alertNear($('af'),T('err.saveTx'));render()});$('aname').value='';$('abal').value='';render()};
 $('f').onsubmit=e=>{e.preventDefault();
   const amount=Math.abs(+$('amount').value);if(!amount)return;
   if(!accs().length){$('status').textContent=T('tx.needAcc');return}
@@ -590,7 +620,8 @@ $('f').onsubmit=e=>{e.preventDefault();
     if(c1!==c2){const v=Math.abs(+$('toAmt').value)||conv(amount,c1,c2);
       if(!Number.isFinite(v)){$('status').textContent=T('rates.missing',{list:L.missingRates(st.cfg).join(', ')||c2});return}
       t.amountTo=v}}
-  st.tx.push(t);run(store.put(t));GNSStorage.persistence().then(refreshBanner);st.month=monthOf(t);$('amount').value='';$('note').value='';$('newCat').value='';$('toAmt').value='';toEdited=false;$('status').textContent='';fillCats(st.type==='exp'?cat:'');render()};
+  st.tx.push(t);alertNear($('f'),'');
+  run(store.put(t),()=>{st.tx=st.tx.filter(x=>x.id!==t.id);alertNear($('f'),T('err.saveTx'));render()});GNSStorage.persistence().then(refreshBanner);st.month=monthOf(t);$('amount').value='';$('note').value='';$('newCat').value='';$('toAmt').value='';toEdited=false;$('status').textContent='';fillCats(st.type==='exp'?cat:'');render()};
 $('month').onchange=()=>{if($('month').value){st.month=$('month').value;render()}};
 $('prev').onclick=()=>{st.month=shift(st.month,-1);render()};
 $('next').onclick=()=>{st.month=shift(st.month,1);render()};
@@ -768,9 +799,18 @@ $('onbDone').onclick=onbFinish;$('onbSkip').onclick=onbFinish;
 
 
 /* ---------- Opérations récurrentes ---------- */
-function applyRecurring(){
-  const r=L.dueTransactions(st.cfg,st.tx,todayIso());if(!r.changed)return 0;
+/* Une règle qui a plus de L.AUTO_MAX échéances manquées ne crée rien toute seule : bandeau de confirmation. */
+function applyRecurring(confirm){
+  const r=L.dueTransactions(st.cfg,st.tx,todayIso(),{confirm});showRecPending(r.pending);
+  if(!r.changed)return 0;
   st.cfg.recurring=r.recurring;r.tx.forEach(t=>{st.tx.push(t);run(store.put(t))});run(store.saveCfg(st.cfg));return r.tx.length}
+function showRecPending(list){
+  document.querySelectorAll('[data-recpend]').forEach(n=>n.remove());
+  for(const p of list||[]){
+    const ok=el('button',{className:'primary',textContent:T('rec.pending.create',{n:p.count})}),skip=el('button',{textContent:T('rec.pending.skip')});
+    ok.onclick=()=>{applyRecurring([p.id]);render()};
+    skip.onclick=()=>{st.cfg=L.skipDue(st.cfg,p.id,todayIso());run(store.saveCfg(st.cfg));showRecPending(L.dueTransactions(st.cfg,st.tx,todayIso()).pending);render()};
+    const n=notice('recpend-'+p.id,el('p',{textContent:T('rec.pending.msg',{name:p.rule.note||catName(p.rule.cat),n:p.count,from:dateStr(p.first),to:dateStr(p.last)})}),el('div',{className:'bar'},ok,skip));n.dataset.recpend='1'}}
 function fillRec(){
   const keep=$('rcat').value,ka=$('racc').value;
   document.querySelectorAll('#rtype option').forEach(o=>{o.textContent=T('tx.'+o.value)});
@@ -864,8 +904,10 @@ async function readBackup(text){
 
 function showUndo(){$('undo').hidden=!undoSnap;if(undoSnap)$('undo').textContent=T('undo.label',{date:dateStr(undoSnap.at)})}
 async function applyRestore(d,label){
-  const snap={at:new Date().toISOString(),cfg:st.cfg,tx:st.tx};
+  const fresh=await store.read();   // l'annulation reprend l'état réel du stockage, pas celui d'un onglet périmé
+  const snap={at:new Date().toISOString(),cfg:fresh.cfg,tx:fresh.tx};
   await store.replaceAll(d);
+  if(d.dropped&&d.dropped.length){await store.setMeta('dropped',d.dropped);showDropped(d.dropped)}
   st.cfg=d.cfg;st.tx=d.tx;undoSnap=snap;run(store.setMeta('undo',snap));showUndo();
   bs(T('bk.restoredMsg',{label,n:d.tx.length,a:d.cfg.accounts.length}));refreshAll();bs(T('bk.restoredMsg',{label,n:d.tx.length,a:d.cfg.accounts.length}))}
 $('undo').onclick=async()=>{
@@ -956,6 +998,8 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.
   catch(e){console.error(e);store=GNSStorage.memory();
     $('status').textContent=e.message==='schema-too-new'?T('err.dataNewer'):T('err.load')}
   try{const u=await store.getMeta('undo');if(u&&u.cfg){undoSnap=u;showUndo()}}catch(e){}
+  try{showDropped(await store.getMeta('dropped'))}catch(e){}
+  store.onChange(()=>resync().catch(console.error));   // un autre onglet a écrit : on relit
   applyRecurring();
   applyI18n();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();onbCheck();renderSec();
 })();
