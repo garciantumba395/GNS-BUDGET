@@ -170,6 +170,68 @@
   /* Nom de catégorie saisi par l'utilisateur : espaces normalisés, 40 caractères au plus. */
   const normCat = n => String(n == null ? '' : n).replace(/\s+/g, ' ').trim().slice(0, 40);
 
+  /* ---------- Gestion des catégories de dépenses personnalisées ----------
+     Fonctions pures : elles ne modifient jamais leurs arguments et renvoient de nouvelles données
+     (ou lèvent une Error dont le message est un code : cat-empty, cat-reserved, cat-duplicate, cat-unknown).
+     L'appelant enregistre cfg + opérations en une seule écriture (replaceAll). */
+
+  const RESERVED_CATS = () => [...EXP_CATS, ...INC_CATS, 'transfer'];
+  const catErr = code => new Error(code);
+
+  /* Valide un nouveau nom : renvoie le nom normalisé ou lève une erreur.
+     `except` = nom actuel de la catégorie renommée (changer seulement la casse reste permis).
+     `extraReserved` = noms affichés des catégories prédéfinies dans la langue courante. */
+  function checkCatName(cfg, raw, except, extraReserved) {
+    const name = normCat(raw), low = name.toLowerCase();
+    if (!name) throw catErr('cat-empty');
+    if (RESERVED_CATS().includes(low) || (extraReserved || []).some(x => String(x).toLowerCase() === low)) throw catErr('cat-reserved');
+    const exLow = except == null ? null : String(except).toLowerCase();
+    if ((cfg.customCats || []).some(c => c.toLowerCase() === low && c.toLowerCase() !== exLow)) throw catErr('cat-duplicate');
+    return name;
+  }
+
+  const hasCustom = (cfg, name) => (cfg.customCats || []).includes(name);
+
+  /* Usage d'une catégorie : opérations, règles récurrentes, budget. */
+  function catUsage(cfg, txs, name) {
+    return {
+      tx: (txs || []).filter(t => t.cat === name).length,
+      recurring: ((cfg && cfg.recurring) || []).filter(r => r.cat === name).length,
+      budget: Object.prototype.hasOwnProperty.call((cfg && cfg.budgets) || {}, name),
+    };
+  }
+
+  /* Renomme une catégorie personnalisée partout : liste, budget, opérations, récurrences. */
+  function renameCustomCat(cfg, txs, from, to, extraReserved) {
+    if (!hasCustom(cfg, from)) throw catErr('cat-unknown');
+    const name = checkCatName(cfg, to, from, extraReserved);
+    const budgets = { ...(cfg.budgets || {}) };
+    if (name !== from) {
+      if (Object.prototype.hasOwnProperty.call(budgets, from)) { budgets[name] = budgets[from]; delete budgets[from]; }
+      else delete budgets[name];   // budget orphelin d'une ancienne catégorie de même nom
+    }
+    const ren = x => (x.cat === from ? { ...x, cat: name } : x);
+    return {
+      name,
+      cfg: { ...cfg, customCats: cfg.customCats.map(c => (c === from ? name : c)), budgets, recurring: (cfg.recurring || []).map(ren) },
+      txs: (txs || []).map(ren),
+    };
+  }
+
+  /* Supprime une catégorie personnalisée : opérations et récurrences passent dans « other », le budget disparaît. */
+  function deleteCustomCat(cfg, txs, name) {
+    if (!hasCustom(cfg, name)) throw catErr('cat-unknown');
+    const use = catUsage(cfg, txs, name);
+    const budgets = { ...(cfg.budgets || {}) };
+    delete budgets[name];
+    const mv = x => (x.cat === name ? { ...x, cat: 'other' } : x);
+    return {
+      moved: use.tx, movedRecurring: use.recurring,
+      cfg: { ...cfg, customCats: cfg.customCats.filter(c => c !== name), budgets, recurring: (cfg.recurring || []).map(mv) },
+      txs: (txs || []).map(mv),
+    };
+  }
+
   /* ---------- Opérations récurrentes ---------- */
 
   const FREQS = ['monthly', 'weekly'];
@@ -417,7 +479,7 @@
   const api = {
     SCHEMA, CURRENCIES, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
-    currencyTotals, balanceByKind, normCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
+    currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.GNSLib = api;
