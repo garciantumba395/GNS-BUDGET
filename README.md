@@ -1,17 +1,30 @@
 # GNS Budget
 
-Application web de suivi de budget : comptes bancaires et mobile money avec soldes,
-revenus, dépenses, virements entre comptes, budgets par catégorie et historique sur 6 mois.
+Application web de suivi de budget, en français et en anglais : comptes bancaires, mobile money, espèces
+et autres sources de revenus, dépenses, virements, budgets par catégorie, tableau de bord interactif et exports.
+Les données restent sur l'appareil de l'utilisateur (voir `confidentialite.html`).
 
-Ouvrir `index.html` dans un navigateur. Les données sont enregistrées dans le navigateur (localStorage).
+Ouvrir `index.html` dans un navigateur, ou installer l'application depuis le site (PWA).
+
+## Fonctions
+
+| Fonction | Détail |
+|---|---|
+| Première utilisation | Assistant : nom, date de naissance, puis sources d'argent (banque, mobile money, espèces, autre source de revenus) avec leur montant. Tout est cumulé. Possibilité de restaurer une sauvegarde à la place. |
+| Tableau de bord | Total cumulé de tous les comptes (par devise et par type de source), anneau « où est passé l'argent » par catégorie ou par compte, revenus/dépenses mensuels, plus grosses dépenses. Période 1, 3 ou 12 mois ; un clic sur une catégorie filtre la liste des opérations. |
+| Export des dépenses | Détail des dépenses (CSV), résumé par catégorie ou par compte (CSV), rapport imprimable / PDF. Les cellules de texte sont neutralisées contre l'injection de formules Excel. |
+| Dépenses personnalisées | Si la dépense n'est pas dans la liste, « Autre dépense… » permet d'écrire son nom ; elle rejoint ensuite la liste, les budgets et le tableau de bord. |
+| Langues | Français et anglais (langue du navigateur au départ, modifiable). Pour ajouter une langue : voir `i18n.js`. |
+| Pays | RD Congo, Congo-Brazzaville, Cameroun, Gabon : banques, opérateurs mobile money et devises proposés selon le pays (voir `catalog.js`). Les listes sont à vérifier et à compléter. |
+| Sauvegarde | Fichier ou Google Drive, avec chiffrement facultatif par phrase secrète. |
 
 ## Devises
 
-- Chaque compte a sa propre devise, **USD** ou **CDF**, choisie à sa création. Son solde et ses opérations restent dans cette devise.
-- Les totaux (comptes, revenus, dépenses, historique) s'affichent dans la devise d'affichage choisie en haut de la page, avec le taux `1 USD = … CDF` (2 800 par défaut, à ajuster).
-- Un virement entre comptes de devises différentes propose un champ « Montant reçu », prérempli au taux du jour et modifiable.
+- Devises gérées : **USD, EUR, CDF, XAF**. Chaque compte a sa propre devise, choisie à sa création ; son solde et ses opérations restent dans cette devise.
+- Les totaux s'affichent dans la devise choisie dans les Réglages. Les taux (« 1 USD = … ») sont **saisis par l'utilisateur** : aucun taux n'est inventé. Tant qu'un taux manque, un avertissement s'affiche et le total n'est pas calculé.
+- Le franc CFA (XAF) se déduit de l'euro par la parité fixe 1 EUR = 655,957 XAF : un seul des deux taux suffit.
+- Un virement entre comptes de devises différentes propose un champ « Montant reçu », prérempli au taux saisi et modifiable.
 - Les budgets par catégorie sont exprimés dans la devise d'affichage ; ils ne sont pas convertis quand elle change.
-- L'export CSV contient une colonne devise.
 
 ## Mise en ligne (GitHub Pages)
 
@@ -43,7 +56,9 @@ Code publié sous licence [MIT](LICENSE) : vous pouvez l'utiliser, le modifier e
 | Fichier | Rôle |
 |---|---|
 | `index.html` | Interface et affichage |
-| `lib.js` | Logique pure : soldes, conversions, validation, migrations, format de sauvegarde |
+| `lib.js` | Logique pure : soldes, conversions, analyses de dépenses, CSV, validation, migrations, format de sauvegarde |
+| `i18n.js` | Textes de l'interface (français, anglais) |
+| `catalog.js` | Pays, devises, banques et opérateurs mobile money par pays |
 | `storage.js` | Stockage local : IndexedDB, avec repli sur localStorage puis sur la mémoire |
 | `crypto.js` | Chiffrement des sauvegardes par phrase secrète (PBKDF2 + AES-GCM) |
 | `drive.js` | Client Google Drive limité au dossier caché de l'application |
