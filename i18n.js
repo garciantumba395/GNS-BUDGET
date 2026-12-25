@@ -114,6 +114,17 @@
     'err.restoreFail': '⚠ Restauration impossible : rien n\'a été modifié.',
     'err.load': 'Lecture des données impossible.', 'err.dataNewer': 'Ces données viennent d\'une version plus récente de l\'application : rechargez la page.',
     'footer.privacy': 'Confidentialité', 'footer.source': 'Code source (licence MIT)',
+    // --- Exactitude : export CSV, annulation de suppression, phrase secrète ---
+    'csv.sep': 'Séparateur CSV', 'csv.sepComma': 'Virgule ( , )', 'csv.sepSemi': 'Point-virgule ( ; ), pour Excel en français',
+    'tx.deleteAria': 'Supprimer l\'opération : {cat}, {date}, {amount}', 'tx.deleted': 'Opération supprimée', 'tx.undoDelete': 'Annuler', 'tx.undoDeleteAria': 'Annuler la suppression de l\'opération',
+    'bk.pass2': 'Confirmer la phrase secrète', 'bk.pass2Ph': 'Saisissez-la une seconde fois',
+    'bk.encOff': 'Ne plus chiffrer mes sauvegardes', 'bk.encOffDone': 'Les prochaines sauvegardes ne seront plus chiffrées.',
+    'bk.encOnHint': 'Vos sauvegardes sont chiffrées : saisissez votre phrase secrète pour en créer une nouvelle.',
+    'err.passMismatch': 'Les deux phrases secrètes ne sont pas identiques : sauvegarde non créée.',
+    'err.encMissing': 'Vos sauvegardes sont chiffrées mais la phrase secrète est vide : rien n\'a été envoyé en clair. Saisissez-la, ou choisissez « Ne plus chiffrer mes sauvegardes ».',
+    'err.verify': 'Vérification du chiffrement impossible : sauvegarde non créée.',
+    'dr.pausedEnc': 'Sauvegarde automatique en pause : saisissez votre phrase secrète (les sauvegardes sont chiffrées).',
+    'onb.pass': 'Phrase secrète de la sauvegarde', 'onb.restoreGo': 'Restaurer', 'onb.passHint': 'Cette sauvegarde est chiffrée : saisissez la phrase secrète utilisée à sa création.',
   };
 
   const en = {
@@ -226,6 +237,17 @@
     'err.restoreFail': '⚠ Restore failed: nothing was changed.',
     'err.load': 'Could not read the data.', 'err.dataNewer': 'This data comes from a newer version of the app: reload the page.',
     'footer.privacy': 'Privacy', 'footer.source': 'Source code (MIT licence)',
+    // --- Accuracy: CSV export, undo delete, passphrase ---
+    'csv.sep': 'CSV separator', 'csv.sepComma': 'Comma ( , )', 'csv.sepSemi': 'Semicolon ( ; ), for Excel in French',
+    'tx.deleteAria': 'Delete transaction: {cat}, {date}, {amount}', 'tx.deleted': 'Transaction deleted', 'tx.undoDelete': 'Undo', 'tx.undoDeleteAria': 'Undo the deletion of the transaction',
+    'bk.pass2': 'Confirm the passphrase', 'bk.pass2Ph': 'Type it a second time',
+    'bk.encOff': 'Stop encrypting my backups', 'bk.encOffDone': 'Next backups will no longer be encrypted.',
+    'bk.encOnHint': 'Your backups are encrypted: enter your passphrase to create a new one.',
+    'err.passMismatch': 'The two passphrases do not match: backup not created.',
+    'err.encMissing': 'Your backups are encrypted but the passphrase is empty: nothing was sent unencrypted. Enter it, or choose "Stop encrypting my backups".',
+    'err.verify': 'Could not verify the encryption: backup not created.',
+    'dr.pausedEnc': 'Automatic backup paused: enter your passphrase (your backups are encrypted).',
+    'onb.pass': 'Backup passphrase', 'onb.restoreGo': 'Restore', 'onb.passHint': 'This backup is encrypted: enter the passphrase used when it was created.',
   };
 
   const DICT = { fr, en };

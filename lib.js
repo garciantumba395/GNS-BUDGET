@@ -16,10 +16,14 @@
   const XAF_PER_EUR = 655.957;   // parité fixe du franc CFA (CEMAC) avec l'euro
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-  const defaultCfg = () => ({ cur: 'USD', rates: {}, budgets: {}, accounts: [], country: '', lang: '', profile: { name: '', birth: '' }, onboarded: false, customCats: [], recurring: [] });
+  const defaultCfg = () => ({ cur: 'USD', rates: {}, budgets: {}, accounts: [], country: '', lang: '', profile: { name: '', birth: '' }, onboarded: false, customCats: [], recurring: [], csvSep: ',' });
   const isCur = c => CURRENCIES.includes(c);
   const displayCur = cfg => (cfg && isCur(cfg.cur) ? cfg.cur : 'USD');
   const round2 = n => Math.round(n * 100) / 100;
+  /* Montant en centimes entiers : toute comparaison de sommes passe par là (0,1 + 0,2 n'est pas 0,3 en flottant). */
+  const cents = n => Math.round(n * 100);
+  /* Date LOCALE AAAA-MM-JJ (jour de l'utilisateur) : toISOString() donnerait le jour UTC, faux entre 00:00 et 02:00 en Afrique centrale. */
+  const localIso = d => { const x = d instanceof Date ? d : new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   const pos = x => Number.isFinite(+x) && +x > 0;
 
   /* Nombre d'unités de la devise pour 1 USD ; NaN si le taux n'est pas connu.
@@ -84,6 +88,16 @@
     return out;
   }
 
+  /* Répartit des montants en centimes entiers dont la somme est exactement celle du total arrondi
+     (méthode du plus fort reste) : les lignes affichées s'additionnent au total affiché. */
+  function apportion(values) {
+    const raw = values.map(v => v * 100), base = raw.map(Math.floor);
+    let rest = Math.round(raw.reduce((a, b) => a + b, 0)) - base.reduce((a, b) => a + b, 0);
+    const order = raw.map((v, i) => [v - base[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+    for (let k = 0; k < order.length && rest > 0; k++, rest--) base[order[k][1]]++;
+    return base.map(c => c / 100);
+  }
+
   /* Soldes cumulés par type de compte (banque, mobile money, espèces, autre source), dans la devise d'affichage. */
   function balanceByKind(cfg, txs) {
     const to = displayCur(cfg), sums = new Map();
@@ -94,7 +108,8 @@
       sums.set(a.kind, (sums.get(a.kind) || 0) + v);
     }
     const total = [...sums.values()].reduce((x, y) => x + y, 0);
-    const rows = KINDS.filter(k => sums.has(k)).map(k => ({ kind: k, amount: round2(sums.get(k)), pct: total > 0 ? sums.get(k) / total : 0 }));
+    const kinds = KINDS.filter(k => sums.has(k)), amts = total > 0 ? apportion(kinds.map(k => sums.get(k))) : kinds.map(k => round2(sums.get(k)));
+    const rows = kinds.map((k, i) => ({ kind: k, amount: amts[i], pct: total > 0 ? sums.get(k) / total : 0 }));
     return { rows, total: round2(total), missing };
   }
 
@@ -121,18 +136,23 @@
       sums.set(k, (sums.get(k) || 0) + v);
     }
     const total = [...sums.values()].reduce((a, b) => a + b, 0);
-    const rows = [...sums].map(([key, a]) => ({ key, amount: round2(a), pct: total ? a / total : 0 }))
+    const ents = [...sums], amts = total > 0 ? apportion(ents.map(e => e[1])) : ents.map(e => round2(e[1]));
+    const rows = ents.map(([key, a], i) => ({ key, amount: amts[i], pct: total ? a / total : 0 }))
       .sort((a, b) => b.amount - a.amount || String(a.key).localeCompare(String(b.key)));
     return { rows, total: round2(total), missing };
   }
 
   /* Cellule CSV : guillemets doublés, et neutralisation des textes que Excel/Sheets exécuteraient comme formule. */
-  function csvCell(v) {
+  /* `sep` : « , » (défaut) ou « ; » (Excel en français). Avec « ; », les nombres prennent la virgule décimale. */
+  function csvCell(v, sep) {
+    sep = sep === ';' ? ';' : ',';
     let s = v == null ? '' : String(v);
     if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
-    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    if (typeof v === 'number' && sep === ';') s = s.replace('.', ',');
+    return s.includes(sep) || /["\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
-  const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  const csvSep = s => (s === ';' ? ';' : ',');
+  const toCsv = (rows, sep) => rows.map(r => r.map(v => csvCell(v, sep)).join(csvSep(sep))).join('\r\n');
 
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -308,6 +328,13 @@
   }
 
   /* ---------- Alertes : budgets presque atteints ou dépassés, soldes bas ---------- */
+
+  /* État d'un budget, comparé en centimes entiers : 'over' (dépassé), 'warn' (80 % atteints) ou ''. */
+  function budgetState(spent, budget) {
+    const s = cents(spent), b = cents(budget);
+    if (!(b > 0) || !Number.isFinite(s)) return { kind: '', pct: 0 };
+    return { kind: s > b ? 'over' : s * 10 >= b * 8 ? 'warn' : '', pct: s / b };
+  }
   function alerts(cfg, txs, month) {
     const out = [], to = displayCur(cfg);
     const mt = txs.filter(t => t.type === 'exp' && t.date.slice(0, 7) === month);
@@ -315,9 +342,8 @@
       if (!(+b > 0)) continue;
       const spent = sumConverted(mt.filter(t => t.cat === cat), cfg);
       if (!Number.isFinite(spent) || spent <= 0) continue;
-      const pct = spent / b;
-      if (pct > 1) out.push({ kind: 'over', cat, spent: round2(spent), budget: +b, pct });
-      else if (pct >= 0.8) out.push({ kind: 'warn', cat, spent: round2(spent), budget: +b, pct });
+      const st = budgetState(spent, b);
+      if (st.kind) out.push({ kind: st.kind, cat, spent: round2(spent), budget: +b, pct: st.pct });
     }
     for (const a of cfg.accounts || []) {
       if (!(a.alertBelow > 0)) continue;
@@ -334,30 +360,56 @@
   const SMS_CUR = { '$': 'USD', USD: 'USD', US$: 'USD', CDF: 'CDF', FC: 'CDF', XAF: 'XAF', FCFA: 'XAF', CFA: 'XAF', EUR: 'EUR', '€': 'EUR' };
   const SMS_IN = /(re[çc]u|received|receive|cr[eé]dit|d[eé]p[oô]t|d[eé]pos|cash\s?in)/i;
   const SMS_OUT = /(envoy|\bsent\b|\bsend\b|transf[eé]r|\bpaid\b|pay[eé]|paiement|payment|retrait|withdraw|achat|purchase|d[eé]bit|airtime|recharge)/i;
-  const SMS_SKIP = /(solde|balance|frais|fees?|commission|\bbal\b)\W{0,12}$/i;
+  /* Montants à ignorer : solde, frais, commission, « disponible », « new balance »… juste avant le chiffre. */
+  const SMS_SKIP = /(solde|balance|frais|fees?|commission|\bbal\b|disponible|available|\bavail\b)(?:\s+(?:is|est|are|of|now|de|du|actuel|current))*\W{0,12}$/i;
+  const SMS_ANY = new RegExp(SMS_IN.source + '|' + SMS_OUT.source, 'gi');
+  /* Phrase (entre deux points suivis d'une majuscule, ou retours à la ligne) qui contient la position donnée. */
+  function smsSentence(raw, pos) {
+    let from = 0, to = raw.length;
+    const re = /[.!?]\s+(?=[A-ZÀ-Ý])|\n+/g;
+    let m;
+    while ((m = re.exec(raw))) {
+      const end = m.index + m[0].length;
+      if (end <= pos) from = end; else { to = m.index + 1; break; }
+    }
+    return [from, to];
+  }
+  /* Sens de l'opération : mots-clés de la phrase du montant ; « reçu / crédité / dépôt » l'emportent sur
+     « paiement / transfert » dans la même phrase ; sinon le mot-clé le plus proche du montant dans tout le message. */
+  function smsDirection(raw, aStart, aEnd) {
+    const [from, to] = smsSentence(raw, aStart), sent = raw.slice(from, to);
+    const hasIn = SMS_IN.test(sent), hasOut = SMS_OUT.test(sent);
+    if (hasIn) return 'inc';
+    if (hasOut) return 'exp';
+    let best = null;
+    for (const m of raw.matchAll(SMS_ANY)) {
+      const d = m.index >= aEnd ? m.index - aEnd : aStart - (m.index + m[0].length);
+      if (!best || d < best.d) best = { d, inc: SMS_IN.test(m[0]) };
+    }
+    return best ? (best.inc ? 'inc' : 'exp') : null;
+  }
   function parseSms(text) {
     const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f]/g, ' ').slice(0, 1000);
     const num = '(\\d{1,3}(?:[ .,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
     const cur = '(US\\$|USD|CDF|XAF|FCFA|CFA|FC|EUR|\\$|€)';
     const re = new RegExp('(?:' + cur + '\\s*' + num + '|' + num + '\\s*' + cur + ')(?![\\w])', 'gi');
-    let amount = null, curr = null, idx = -1, m;
+    let amount = null, curr = null, idx = -1, end = -1, m;
     while ((m = re.exec(raw))) {
-      if (SMS_SKIP.test(raw.slice(Math.max(0, m.index - 20), m.index))) continue;
+      if (SMS_SKIP.test(raw.slice(Math.max(0, m.index - 30), m.index))) continue;
       const c = (m[1] || m[4]).toUpperCase(), n = m[2] || m[3];
       let v = n;
       if (/[.,]\d{1,2}$/.test(v) && !/^\d{1,3}([.,]\d{3})+$/.test(v)) { v = v.replace(/[ .,](?=\d{3}\b)/g, '').replace(',', '.'); }
       else v = v.replace(/[ .,]/g, '');
       const x = parseFloat(v);
-      if (Number.isFinite(x) && x > 0 && SMS_CUR[c]) { amount = x; curr = SMS_CUR[c]; idx = m.index; break; }
+      if (Number.isFinite(x) && x > 0 && SMS_CUR[c]) { amount = x; curr = SMS_CUR[c]; idx = m.index; end = m.index + m[0].length; break; }
     }
     if (amount == null) return { ok: false };
-    const pin = raw.search(SMS_IN), pout = raw.search(SMS_OUT);
-    const type = pin < 0 && pout < 0 ? null : pout < 0 || (pin >= 0 && pin < pout) ? 'inc' : 'exp';
+    const type = smsDirection(raw, idx, end);
     let date = '';
     const dm = raw.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})\b/);
     if (dm) {
       const y = dm[3].length === 2 ? '20' + dm[3] : dm[3], iso = y + '-' + pad2(+dm[2]) + '-' + pad2(+dm[1]);
-      if (isDate(iso) && +dm[2] >= 1 && +dm[2] <= 12 && iso <= new Date(Date.now() + 864e5).toISOString().slice(0, 10)) date = iso;
+      if (isDate(iso) && +dm[2] >= 1 && +dm[2] <= 12 && iso <= localIso(new Date(Date.now() + 864e5))) date = iso;
     }
     const ref = raw.match(/(?:\bref(?:erence|[ée]rence)?|\bid\b|\btxn\b|\btrans(?:action)?\.?)\s*[:#]?\s*([A-Z0-9]{6,20})/i);
     const who = raw.match(/(?:^|[\s(])(?:à|a|to|vers|from|de)\s+([A-Z][A-Za-zÀ-ÿ'-]+(?:\s+[A-Z][A-Za-zÀ-ÿ'-]+){0,2})/);
@@ -391,7 +443,7 @@
       accounts.push(acc);
     }
     const p = c.profile && typeof c.profile === 'object' ? c.profile : {};
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localIso(new Date());
     const birth = typeof p.birth === 'string' && DATE_RE.test(p.birth) && p.birth >= '1900-01-01' && p.birth <= today ? p.birth : '';
     const custom = [];
     for (const n of Array.isArray(c.customCats) ? c.customCats : []) {
@@ -407,6 +459,7 @@
       onboarded: c.onboarded === true,
       customCats: custom,
       recurring: sanitizeRecurring(c.recurring),
+      csvSep: csvSep(c.csvSep),
     };
   }
 
@@ -479,7 +532,7 @@
   const api = {
     SCHEMA, CURRENCIES, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
-    currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
+    currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, csvSep, toCsv, localIso, cents, round2, budgetState, apportion, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.GNSLib = api;
