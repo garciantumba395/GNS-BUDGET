@@ -1,0 +1,12 @@
+{
+  "appId": "app.gnsbudget",
+  "appName": "GNS Budget",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}

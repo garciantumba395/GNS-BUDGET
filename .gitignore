@@ -1,1 +1,16 @@
 node_modules/
+
+# Android / Capacitor (voir docs/ANDROID.md)
+build/
+.gradle/
+local.properties
+outputs/
+*.apk
+*.aab
+*.jks
+*.keystore
+android/www/
+android/android/app/src/main/assets/public/
+android/android/app/src/main/assets/capacitor.config.json
+android/android/app/src/main/assets/capacitor.plugins.json
+android/android/capacitor-cordova-android-plugins/
