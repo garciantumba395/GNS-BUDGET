@@ -471,3 +471,133 @@ test('dépense absente de la liste : saisir son nom et son montant', async () =>
   assert.ok((await p.locator('#cat option').allTextContents()).includes('Coiffure'));
   await ctx.close();
 });
+
+/* ---------- Phase 4 ---------- */
+const isoOf = d => d.toISOString().slice(0, 10);
+function monthsAgo(n, daysBack = 0) {   // même jour du mois, n mois plus tôt, après avoir reculé de daysBack jours
+  const base = new Date(Date.now() - daysBack * 864e5), t = base.getUTCFullYear() * 12 + base.getUTCMonth() - n;
+  const y = Math.floor(t / 12), m = t % 12, dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return isoOf(new Date(Date.UTC(y, m, Math.min(base.getUTCDate(), dim))));
+}
+const waitText = (p, sel, re) => p.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(s).textContent), [sel, re.source]);
+
+test('récurrence : les échéances passées sont ajoutées une seule fois, même après rechargement', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 1000, cur: 'USD' });
+  await p.selectOption('#rtype', 'exp'); await p.selectOption('#rcat', 'housing');
+  await p.fill('#ramt', '10'); await p.fill('#rstart', monthsAgo(2, 10)); await p.fill('#rnote', 'Loyer');
+  await p.click('#recF button.primary'); await idle(p);
+  assert.match(await p.innerText('#recStatus'), /3 opération/);
+  assert.match(await p.innerText('#recList'), /Loyer/);
+  await p.click('#perSeg button[data-p="12"]');
+  assert.match(flat(await p.innerText('#legend')), /Logement30,00\$US/);
+  assert.match(flat(await p.innerText('#accs')), /970,00\$US/);
+  assert.match(await p.innerText('#list'), /↻/);
+  await p.reload(); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
+  await p.click('#perSeg button[data-p="12"]');
+  assert.match(flat(await p.innerText('#legend')), /Logement30,00\$US/);   // pas de doublon
+  assert.match(await p.innerText('#upList'), /Loyer/);                     // prochaine échéance annoncée
+  await p.click('#recList button'); await idle(p);
+  assert.match(await p.innerText('#recList'), /Aucune opération récurrente/);
+  assert.match(flat(await p.innerText('#legend')), /Logement30,00\$US/);   // les opérations déjà ajoutées restent
+  assert.deepEqual(p.errors, []);
+  await ctx.close();
+});
+
+test('alertes : budget presque atteint, dépassé, solde bas', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 200, cur: 'USD' });
+  await p.fill('#b-food', '100'); await p.locator('#b-food').blur(); await idle(p);
+  await p.click('#tExp'); await p.selectOption('#cat', 'food'); await p.fill('#amount', '85'); await p.click('#f button.primary'); await idle(p);
+  assert.match(await p.innerText('#alerts'), /presque atteint : 85 %/);
+  await p.selectOption('#cat', 'food'); await p.fill('#amount', '30'); await p.click('#f button.primary'); await idle(p);
+  assert.match(await p.innerText('#alerts'), /Budget Alimentation dépassé/);
+  await p.fill('#ab-' + (await p.locator('#accs input[id^="ab-"]').first().getAttribute('id')).slice(3), '100'); await p.locator('#accs input[id^="ab-"]').first().blur(); await idle(p);
+  assert.match(await p.innerText('#alerts'), /Solde bas : Rawbank USD/);
+  assert.equal(await p.locator('#alerts .alert').count(), 2);
+  await ctx.close();
+});
+
+test('SMS mobile money : préremplit le formulaire sans rien enregistrer', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 100, cur: 'USD' });
+  await addAccount(p, { kind: 'mobile', prov: 'M-Pesa', name: 'M-Pesa CDF', bal: 50000, cur: 'CDF' });
+  await p.click('#smsBox summary');
+  await p.fill('#smsText', 'Vous avez envoyé 5 000 CDF à Marie Ngoy. Frais: 100 CDF. Solde: 45 000 CDF');
+  await p.click('#smsGo');
+  assert.equal(await p.inputValue('#amount'), '5000');
+  assert.equal(await p.locator('#acc option:checked').textContent(), 'M-Pesa CDF');
+  assert.equal(await p.inputValue('#note'), 'Marie Ngoy');
+  assert.equal(await p.getAttribute('#tExp', 'aria-pressed'), 'true');
+  assert.match(await p.innerText('#smsRes'), /Détecté : dépense de/);
+  assert.equal(await p.locator('#list li.tx').count(), 0);   // rien d'enregistré avant « Ajouter »
+  await p.click('#f button.primary'); await idle(p);
+  assert.equal(await p.locator('#list li.tx').count(), 1);
+  assert.match(flat(await p.innerText('#accs')), /45000CDF/);
+  await p.fill('#smsText', 'Bonjour, votre code est 123456'); await p.click('#smsGo');
+  assert.match(await p.innerText('#smsRes'), /Aucun montant/);
+  await p.fill('#smsText', 'You have received USD 25.50 from John Doe'); await p.click('#smsGo');
+  assert.equal(await p.getAttribute('#tInc', 'aria-pressed'), 'true');
+  assert.equal(await p.locator('#acc option:checked').textContent(), 'Rawbank USD');
+  await ctx.close();
+});
+
+test('verrouillage par code : activation, déverrouillage, verrou après absence, désactivation', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  p.on('dialog', d => d.accept());
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 100, cur: 'USD' });
+  // format et confirmation vérifiés
+  await p.fill('#pin2', '12'); await p.fill('#pin3', '12'); await p.click('#pinF button.primary');
+  await waitText(p, '#pinErr', /4 à 8 chiffres/);
+  await p.fill('#pin2', '2468'); await p.fill('#pin3', '1357'); await p.click('#pinF button.primary');
+  assert.match(await p.innerText('#pinErr'), /ne correspondent pas/);
+  await p.fill('#pin3', '2468'); await p.click('#pinF button.primary');
+  await p.waitForFunction(() => /Code enregistré/.test(document.getElementById('secState').textContent));
+  assert.equal(await p.locator('#pinOff').isVisible(), true);
+  // le code n'est jamais enregistré en clair
+  const stored = await p.evaluate(() => new Promise(res => { const r = indexedDB.open('gns-budget'); r.onsuccess = () => { try { const g = r.result.transaction('meta').objectStore('meta').get('pin'); g.onsuccess = () => res(JSON.stringify(g.result)); } catch (e) { res('err:' + e.message); } }; r.onerror = () => res('err'); }));
+  assert.equal(stored.includes('2468'), false);
+  // rechargement : verrouillé, mauvais code refusé, bon code accepté
+  await p.reload(); await p.waitForSelector('#lock:not([hidden])');
+  assert.equal(await p.evaluate(() => document.querySelector('.wrap').inert), true);
+  await p.fill('#lpin', '0000'); await p.click('#lockF button.primary');
+  await waitText(p, '#lockErr', /incorrect/);
+  await p.fill('#lpin', '2468'); await p.click('#lockF button.primary');
+  await p.waitForSelector('#lock', { state: 'hidden' });
+  assert.equal(await p.evaluate(() => document.querySelector('.wrap').inert), false);
+  assert.match(flat(await p.innerText('#accs')), /100,00\$US/);
+  // verrouillage après plus d'une minute d'absence
+  await p.evaluate(() => { window.__vs = s => { Object.defineProperty(document, 'visibilityState', { value: s, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }; });
+  await p.evaluate(() => window.__vs('hidden'));
+  await p.evaluate(() => { const n = Date.now.bind(Date); Date.now = () => n() + 120000; });
+  await p.evaluate(() => window.__vs('visible'));
+  assert.equal(await p.locator('#lock').isVisible(), true);
+  await p.fill('#lpin', '2468'); await p.click('#lockF button.primary'); await p.waitForSelector('#lock', { state: 'hidden' });
+  // désactivation : exige le code actuel
+  await p.fill('#pin1', '9999'); await p.click('#pinOff');
+  await waitText(p, '#pinErr', /incorrect/);
+  await p.fill('#pin1', '2468'); await p.click('#pinOff');
+  await p.waitForFunction(() => /désactivé/.test(document.getElementById('secState').textContent));
+  await p.reload(); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
+  assert.equal(await p.locator('#lock').isVisible(), false);
+  await ctx.close();
+});
+
+test('verrouillage : trop d\'essais bloque un moment ; « code oublié » efface les données de l\'appareil', async () => {
+  const ctx = await browser.newContext(); const p = await open(ctx);
+  p.on('dialog', d => d.accept());
+  await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 100, cur: 'USD' });
+  await p.fill('#pin2', '1111'); await p.fill('#pin3', '1111'); await p.click('#pinF button.primary');
+  await p.waitForFunction(() => /Code enregistré/.test(document.getElementById('secState').textContent));
+  await p.reload(); await p.waitForSelector('#lock:not([hidden])');
+  for (let i = 0; i < 5; i++) { await p.fill('#lpin', '0000'); await p.click('#lockF button.primary'); }
+  await p.fill('#lpin', '1111'); await p.click('#lockF button.primary');
+  await waitText(p, '#lockErr', /Trop d'essais/);       // même le bon code est refusé pendant l'attente
+  assert.equal(await p.locator('#lock').isVisible(), true);
+  await p.click('#lockForgot');
+  await p.waitForSelector('#lock', { state: 'hidden' });
+  assert.equal(await p.locator('#onb').isVisible(), true);            // appareil remis à zéro : assistant de première utilisation
+  await p.reload(); await p.waitForSelector('#onb:not([hidden])');
+  assert.equal(await p.locator('#lock').isVisible(), false);
+  await ctx.close();
+});
