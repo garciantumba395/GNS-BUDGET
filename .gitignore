@@ -14,3 +14,9 @@ android/android/app/src/main/assets/public/
 android/android/app/src/main/assets/capacitor.config.json
 android/android/app/src/main/assets/capacitor.plugins.json
 android/android/capacitor-cordova-android-plugins/
+
+# APK et artefacts de build (jamais dans le dépôt)
+outputs/
+*.apk
+android/node_modules/
+android/www/
