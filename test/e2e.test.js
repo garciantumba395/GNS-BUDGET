@@ -190,9 +190,19 @@ async function openWithDrive(drive, config = "window.GNS_CONFIG={googleClientId:
 const bstatus = (p, re) => p.waitForFunction(r => new RegExp(r).test(document.getElementById('bstatus').textContent), re.source);
 
 test('Drive : section masquée sans identifiant Google dans la configuration', async () => {
-  const ctx = await browser.newContext(); const p = await open(ctx);
+  const ctx = await browser.newContext();
+  await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "window.GNS_CONFIG={googleClientId:''};" }));
+  const p = await open(ctx);
   assert.equal(await p.isVisible('#drive'), false);
   await ctx.close();
+});
+
+test('Drive : la configuration publiée contient un identifiant client Google au bon format, sans secret', async () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'config.js'), 'utf8');
+  const m = src.match(/googleClientId:\s*'([^']*)'/);
+  assert.ok(m, 'googleClientId introuvable');
+  assert.match(m[1], /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
+  assert.equal(/GOCSPX|client_secret/i.test(src), false);
 });
 
 test('Drive : sauvegarde puis restauration sur un autre appareil', async () => {

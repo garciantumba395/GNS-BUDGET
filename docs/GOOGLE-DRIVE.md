@@ -28,6 +28,7 @@ Ce n'est pas une autorisation « sensible » ou « restreinte » pour Google, ce
    window.GNS_CONFIG = { googleClientId: 'xxxx.apps.googleusercontent.com' };
    ```
 
+   Ne copiez **jamais** le « secret client » (`GOCSPX-…`) du fichier JSON téléchargé : l'application n'en a pas besoin et il ne doit figurer nulle part dans le dépôt.
 6. Fusionner la modification. Au premier clic sur « Sauvegarder sur Drive », Google affiche l'écran d'autorisation.
 
 ## Comment ça marche
