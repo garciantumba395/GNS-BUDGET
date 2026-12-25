@@ -605,6 +605,7 @@ test('verrouillage : trop d\'essais bloque un moment ; « code oublié » efface
   await waitText(p, '#lockErr', /Trop d'essais/);       // même le bon code est refusé pendant l'attente
   assert.equal(await p.locator('#lock').isVisible(), true);
   await p.click('#lockForgot');
+  await p.fill('#forgotWord', 'EFFACER'); await p.click('#forgotGo');   // mot de confirmation exigé (voir test dédié dans pwa.test.js)
   await p.waitForSelector('#lock', { state: 'hidden' });
   assert.equal(await p.locator('#onb').isVisible(), true);            // appareil remis à zéro : assistant de première utilisation
   await p.reload(); await p.waitForSelector('#onb:not([hidden])');
