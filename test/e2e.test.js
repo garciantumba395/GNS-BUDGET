@@ -600,7 +600,7 @@ test('verrouillage : trop d\'essais bloque un moment ; « code oublié » efface
   await p.fill('#pin2', '1111'); await p.fill('#pin3', '1111'); await p.click('#pinF button.primary');
   await p.waitForFunction(() => /Code enregistré/.test(document.getElementById('secState').textContent));
   await p.reload(); await p.waitForSelector('#lock:not([hidden])');
-  for (let i = 0; i < 5; i++) { await p.fill('#lpin', '0000'); await p.click('#lockF button.primary'); }
+  for (let i = 0; i < 5; i++) { await p.fill('#lpin', '0000'); await p.click('#lockF button.primary'); await p.waitForFunction(() => document.getElementById('lpin').value === ''); }  // attend la fin de chaque vérification (PBKDF2)
   await p.fill('#lpin', '1111'); await p.click('#lockF button.primary');
   await waitText(p, '#lockErr', /Trop d'essais/);       // même le bon code est refusé pendant l'attente
   assert.equal(await p.locator('#lock').isVisible(), true);

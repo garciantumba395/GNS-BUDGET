@@ -245,7 +245,7 @@ test('verrou : 6 mauvais codes puis rechargement → toujours bloqué, même ave
   await addAccount(p, { kind: 'bank', prov: 'Rawbank', name: 'Rawbank USD', bal: 100, cur: 'USD' });
   await setPin(p, '1111');
   await p.reload(); await p.waitForSelector('#lock:not([hidden])');
-  for (let i = 0; i < 6; i++) { await p.fill('#lpin', '0000'); await p.click('#lockF button.primary'); await p.waitForFunction(n => document.getElementById('lockErr').textContent.length > 0, i); }
+  for (let i = 0; i < 6; i++) { await p.fill('#lpin', '0000'); await p.click('#lockF button.primary'); await (i < 5 ? p.waitForFunction(() => document.getElementById('lpin').value === '') : p.waitForFunction(() => /Réessayez dans/.test(document.getElementById('lockErr').textContent))); }  // 6e essai : déjà bloqué, le champ n'est pas vidé
   await p.reload(); await p.waitForSelector('#lock:not([hidden])');
   assert.match(await p.innerText('#lockErr'), /Réessayez dans/);
   await p.fill('#lpin', '1111'); await p.click('#lockF button.primary');
