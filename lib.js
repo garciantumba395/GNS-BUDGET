@@ -15,6 +15,8 @@
   const INC_CATS = ['salary', 'activity', 'otherIncome'];
   const XAF_PER_EUR = 655.957;   // parité fixe du franc CFA (CEMAC) avec l'euro
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const MAX_AMOUNT = 1e12;   // plafond d'un montant : au-delà, la ligne est rejetée (valeurs absurdes ou corrompues)
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   const defaultCfg = () => ({ cur: 'USD', rates: {}, budgets: {}, accounts: [], country: '', lang: '', profile: { name: '', birth: '' }, onboarded: false, customCats: [], recurring: [] });
   const isCur = c => CURRENCIES.includes(c);
@@ -142,8 +144,8 @@
     if (!t || typeof t !== 'object') return null;
     if (!TYPES.includes(t.type) || typeof t.id !== 'string' || !t.id) return null;
     const amount = +t.amount;
-    if (!Number.isFinite(amount) || amount < 0) return null;
-    if (typeof t.date !== 'string' || !DATE_RE.test(t.date)) return null;
+    if (!Number.isFinite(amount) || amount < 0 || amount > MAX_AMOUNT) return null;
+    if (!isDate(t.date)) return null;   // date calendaire réelle (2026-02-31 refusée)
     const o = {
       id: t.id, type: t.type, amount, date: t.date,
       acc: String(t.acc || ''),
@@ -152,17 +154,22 @@
     };
     if (t.type === 'trf') {
       if (t.to) o.to = String(t.to);
-      if (t.amountTo != null && Number.isFinite(+t.amountTo)) o.amountTo = +t.amountTo;
+      if (t.amountTo != null && Number.isFinite(+t.amountTo)) {
+        if (+t.amountTo < 0 || +t.amountTo > MAX_AMOUNT) return null;
+        o.amountTo = +t.amountTo;
+      }
     }
     return o;
   }
 
-  function sanitizeTxList(list) {
+  /* `rejected` (tableau facultatif) reçoit les lignes brutes écartées : invalides ou en double. */
+  function sanitizeTxList(list, rejected) {
     const seen = new Set();
     const out = [];
     for (const t of Array.isArray(list) ? list : []) {
       const s = sanitizeTx(t);
       if (s && !seen.has(s.id)) { seen.add(s.id); out.push(s); }
+      else if (rejected) rejected.push(t);
     }
     return out;
   }
@@ -243,7 +250,7 @@
       if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id || seen.has(r.id)) continue;
       if (r.type !== 'inc' && r.type !== 'exp') continue;
       const amount = +r.amount;
-      if (!Number.isFinite(amount) || amount <= 0 || !FREQS.includes(r.freq) || !isDate(r.start)) continue;
+      if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT || !FREQS.includes(r.freq) || !isDate(r.start)) continue;
       seen.add(r.id);
       out.push({
         id: r.id, type: r.type, amount, freq: r.freq, start: r.start,
@@ -268,33 +275,65 @@
     const dim = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
     return yy + '-' + pad2(mm + 1) + '-' + pad2(Math.min(d, dim));
   }
-  /* Échéances dans ]after, upTo], bornées par la date de fin de la règle. */
+  const dayNum = iso => { const [y, m, d] = iso.split('-').map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 864e5); };
+  /* Indice de la première échéance strictement après `after`, calculé directement (sans reboucler depuis 0). */
+  function firstIndexAfter(rule, after) {
+    if (!after) return 0;
+    let k;
+    if (rule.freq === 'weekly') k = Math.floor((dayNum(after) - dayNum(rule.start)) / 7);
+    else {
+      const [sy, sm] = rule.start.split('-').map(Number), [ay, am] = after.split('-').map(Number);
+      k = (ay * 12 + am) - (sy * 12 + sm);
+    }
+    k = Math.max(0, k - 1);
+    while (occDate(rule, k) <= after) k++;
+    return k;
+  }
+  /* Échéances dans ]after, upTo], bornées par la date de fin de la règle. Aucun plafond caché :
+     `limit` (Infinity possible) est la seule limite ; un garde-fou de 1 million d'itérations évite toute boucle sans fin. */
   function occurrencesBetween(rule, after, upTo, limit) {
     const out = [];
-    for (let k = 0; k < 2500 && out.length < limit; k++) {
+    const k0 = firstIndexAfter(rule, after);
+    for (let k = k0; out.length < limit && k - k0 < 1e6; k++) {
       const d = occDate(rule, k);
       if (d > upTo || (rule.end && d > rule.end)) break;
-      if (!after || d > after) out.push(d);
+      out.push(d);
     }
     return out;
   }
 
+  /* Au-delà de ce nombre d'échéances manquées pour une règle, rien n'est créé sans confirmation de l'utilisateur. */
+  const AUTO_MAX = 24;
+
   /* Opérations à créer pour les échéances passées (rattrapage si l'application n'a pas été ouverte).
-     Identifiants déterministes : jamais de doublon, même après une restauration. 60 échéances par règle et par passage. */
-  function dueTransactions(cfg, txs, today) {
+     Identifiants déterministes : jamais de doublon, même après une restauration.
+     Une règle qui a plus de AUTO_MAX échéances manquées n'est PAS traitée : elle est renvoyée dans `pending`
+     ({id, rule, count, first, last}) tant que son id n'est pas dans opts.confirm ; confirmée, toutes ses échéances sont créées. */
+  function dueTransactions(cfg, txs, today, opts) {
+    const confirm = new Set((opts && opts.confirm) || []);
     const have = new Set(txs.map(t => t.id)), accIds = new Set((cfg.accounts || []).map(a => a.id));
-    const add = [];
+    const add = [], pending = [];
     const recurring = (cfg.recurring || []).map(r => {
       if (!accIds.has(r.acc)) return r;
-      const ds = occurrencesBetween(r, r.lastRun, today, 60);
+      const ds = occurrencesBetween(r, r.lastRun, today, Infinity);
       if (!ds.length) return r;
+      if (ds.length > AUTO_MAX && !confirm.has(r.id)) { pending.push({ id: r.id, rule: r, count: ds.length, first: ds[0], last: ds[ds.length - 1] }); return r; }
       for (const d of ds) {
         const id = 'r-' + r.id + '-' + d;
         if (!have.has(id)) add.push({ id, type: r.type, amount: r.amount, date: d, acc: r.acc, cat: r.cat, note: r.note });
       }
       return { ...r, lastRun: ds[ds.length - 1] };
     });
-    return { tx: add, recurring, changed: add.length > 0 || recurring.some((r, i) => r !== cfg.recurring[i]) };
+    return { tx: add, recurring, pending, changed: add.length > 0 || recurring.some((r, i) => r !== cfg.recurring[i]) };
+  }
+
+  /* Ignore les échéances passées d'une règle (rien n'est créé) : lastRun avance à la dernière échéance échue. */
+  function skipDue(cfg, ruleId, today) {
+    return { ...cfg, recurring: (cfg.recurring || []).map(r => {
+      if (r.id !== ruleId) return r;
+      const ds = occurrencesBetween(r, r.lastRun, today, Infinity);
+      return ds.length ? { ...r, lastRun: ds[ds.length - 1] } : r;
+    }) };
   }
 
   /* Prochaines échéances (dans les `days` jours à venir), de la plus proche à la plus lointaine. */
@@ -372,7 +411,7 @@
     for (const k of CURRENCIES) if (k !== 'USD' && c.rates && pos(c.rates[k])) rates[k] = +c.rates[k];
     const budgets = {};
     for (const [k, v] of Object.entries(c.budgets && typeof c.budgets === 'object' ? c.budgets : {})) {
-      if (Number.isFinite(+v) && +v >= 0) budgets[String(k).slice(0, 40)] = +v;
+      if (Number.isFinite(+v) && +v >= 0) Object.defineProperty(budgets, String(k).slice(0, 40), { value: +v, enumerable: true, writable: true, configurable: true });
     }
     const seen = new Set();
     const accounts = [];
@@ -420,6 +459,7 @@
     'Abonnements': 'subscriptions', 'Éducation': 'education', 'Autres': 'other',
     'Salaire': 'salary', 'Activité': 'activity', 'Autres revenus': 'otherIncome', 'Virement': 'transfer',
   };
+  const catV2 = k => (typeof k === 'string' && hasOwn(CAT_V2, k) ? CAT_V2[k] : k);   // « constructor » ou « __proto__ » restent des noms ordinaires
   const obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 
   const MIGRATIONS = {
@@ -437,9 +477,9 @@
       if (pos(cfg.rate)) rates.CDF = +cfg.rate;
       else if (usesCdf) rates.CDF = 2800;   // taux par défaut des versions précédentes (hypothèse, modifiable)
       const budgets = {};
-      for (const [k, v] of Object.entries(obj(cfg.budgets))) budgets[CAT_V2[k] || k] = v;
-      const accounts = (Array.isArray(cfg.accounts) ? cfg.accounts : []).map(a => ({ ...obj(a), kind: KIND_V2[obj(a).kind] || obj(a).kind }));
-      const tx = (Array.isArray(d.tx) ? d.tx : []).map(t => ({ ...obj(t), cat: CAT_V2[obj(t).cat] || obj(t).cat }));
+      for (const [k, v] of Object.entries(obj(cfg.budgets))) Object.defineProperty(budgets, catV2(k), { value: v, enumerable: true, writable: true, configurable: true });
+      const accounts = (Array.isArray(cfg.accounts) ? cfg.accounts : []).map(a => ({ ...obj(a), kind: hasOwn(KIND_V2, obj(a).kind) ? KIND_V2[obj(a).kind] : obj(a).kind }));
+      const tx = (Array.isArray(d.tx) ? d.tx : []).map(t => ({ ...obj(t), cat: catV2(obj(t).cat) }));
       const { rate, ...rest } = cfg;
       // Les personnes qui utilisaient déjà l'application ne repassent pas par l'assistant de première utilisation.
       const used = accounts.length > 0 || tx.length > 0;
@@ -453,13 +493,32 @@
   /* Met n'importe quelles données (ancienne version ou sauvegarde) au format courant. */
   function migrate(data) {
     let d = data && typeof data === 'object' ? data : {};
-    let v = Number.isInteger(d.schema) ? d.schema : 1;
-    if (v > SCHEMA) throw new Error('schema-too-new');
+    if (d.schema !== undefined && !(Number.isInteger(d.schema) && d.schema >= 1 && d.schema <= SCHEMA)) {
+      throw new Error(Number.isInteger(d.schema) && d.schema > SCHEMA ? 'schema-too-new' : 'invalid');   // schéma : entier de 1 à SCHEMA, sinon refus
+    }
+    let v = d.schema === undefined ? 1 : d.schema;
     while (v < SCHEMA) {
       d = MIGRATIONS[v](d);
       v = d.schema;
     }
-    return { schema: SCHEMA, cfg: sanitizeCfg(d.cfg), tx: sanitizeTxList(d.tx) };
+    const dropped = [];
+    const out = { schema: SCHEMA, cfg: sanitizeCfg(d.cfg), tx: sanitizeTxList(d.tx, dropped) };
+    // Lignes écartées (invalides ou en double) : non énumérable, pour ne pas changer la forme des données enregistrées.
+    Object.defineProperty(out, 'dropped', { value: dropped, enumerable: false });
+    return out;
+  }
+
+  /* Fusion de la configuration entre onglets : pour chaque clé, ma valeur si je l'ai modifiée depuis `base`
+     (la configuration que j'avais lue), sinon la valeur actuellement enregistrée (`stored`, écrite par un autre onglet). */
+  function mergeCfg(base, stored, mine) {
+    base = base || {}; stored = stored || {}; mine = mine || {};
+    const out = {};
+    for (const k of new Set([...Object.keys(mine), ...Object.keys(stored), ...Object.keys(base)])) {
+      const changed = JSON.stringify(mine[k]) !== JSON.stringify(base[k]);
+      const v = changed ? mine[k] : stored[k];
+      if (v !== undefined) Object.defineProperty(out, k, { value: v, enumerable: true, writable: true, configurable: true });
+    }
+    return out;
   }
 
   /* ---------- Sauvegarde ---------- */
@@ -479,7 +538,7 @@
   const api = {
     SCHEMA, CURRENCIES, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
-    currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
+    currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, skipDue, AUTO_MAX, MAX_AMOUNT, mergeCfg, isDate, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.GNSLib = api;
