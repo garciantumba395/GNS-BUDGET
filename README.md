@@ -19,7 +19,7 @@ Ouvrir `index.html` dans un navigateur, ou installer l'application depuis le sit
 | Opérations récurrentes | Loyer, salaire, abonnement : chaque échéance (mensuelle ou hebdomadaire) est ajoutée automatiquement, et rattrapée si l'application n'a pas été ouverte (60 échéances au plus par passage). Les opérations générées portent le signe ↻ ; supprimer la règle conserve l'historique. |
 | Alertes | Budget de catégorie à 80 % puis dépassé, et solde de compte sous un seuil choisi, affichés en haut du tableau de bord. |
 | Import d'un SMS mobile money | Collez le SMS : montant, devise, sens, date et référence sont lus **sur l'appareil** et préremplissent le formulaire. Rien n'est enregistré avant « Ajouter ». Lecture heuristique : toujours relire. |
-| Verrouillage par code | Code de 4 à 8 chiffres demandé à l'ouverture et après une minute d'absence (empreinte PBKDF2 salée, jamais le code). Il écarte les regards indiscrets mais ne chiffre pas les données : pour cela, utilisez la phrase secrète des sauvegardes. Après 5 essais ratés, attente croissante ; « code oublié » efface les données de l'appareil. |
+| Verrouillage par code | Code de 4 à 8 chiffres demandé à l'ouverture et après une minute d'absence (empreinte PBKDF2 salée, jamais le code). Il écarte les regards indiscrets mais ne chiffre pas les données : pour cela, utilisez la phrase secrète des sauvegardes. Après 5 essais ratés, attente croissante, conservée même si la page est rechargée ; « code oublié » efface les données de l'appareil, uniquement après saisie du mot EFFACER (ERASE en anglais) : faites une sauvegarde avant. |
 | Sauvegarde | Fichier ou Google Drive, avec chiffrement facultatif par phrase secrète. |
 
 ## Devises

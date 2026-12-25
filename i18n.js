@@ -36,6 +36,10 @@
     'csv.header': 'date,type,compte,devise,categorie,montant,note', 'csv.inc': 'revenu', 'csv.exp': 'depense', 'csv.trf': 'virement',
     'bud.title': 'Budgets par catégorie', 'bud.in': 'en {cur}', 'bud.ph': 'Budget', 'bud.none': 'Aucun budget défini', 'bud.over': 'Dépassé de {x}', 'bud.left': 'Reste {x}', 'bud.aria': 'Budget {cat}',
     'hist.title': 'Six derniers mois', 'hist.aria': 'Revenus et dépenses par mois',
+    /* Robustesse, PWA, accessibilité */
+    'upd.msg': 'Mise à jour disponible', 'upd.reload': 'Recharger',
+    'lock.eraseWord': 'EFFACER', 'lock.eraseLbl': 'Pour confirmer, tapez EFFACER', 'lock.eraseGo': 'Effacer toutes les données', 'lock.cancel': 'Annuler',
+    'lock.forgotBadWord': 'Le mot saisi ne correspond pas : tapez {word} pour effacer, ou annulez.',
 
     'rec.title': 'Opérations récurrentes', 'rec.hint': 'Loyer, salaire, abonnement… : l\'opération est ajoutée automatiquement à chaque échéance, et rattrapée si vous n\'avez pas ouvert l\'application.',
     'rec.type': 'Type', 'rec.amount': 'Montant', 'rec.freq': 'Fréquence', 'rec.monthly': 'Chaque mois', 'rec.weekly': 'Chaque semaine', 'rec.start': 'À partir du',
@@ -54,7 +58,7 @@
     'sec.warn': 'Si vous oubliez ce code, les données de cet appareil devront être effacées (vous pourrez les restaurer depuis une sauvegarde). Faites une sauvegarde avant. Continuer ?',
     'sec.badFormat': 'Le code doit contenir 4 à 8 chiffres.', 'sec.mismatch': 'Les deux codes ne correspondent pas.', 'sec.wrong': 'Code incorrect.', 'sec.saved': 'Code enregistré.', 'sec.removed': 'Verrouillage désactivé.',
     'lock.title': 'Application verrouillée', 'lock.prompt': 'Saisissez votre code', 'lock.open': 'Déverrouiller', 'lock.forgot': 'Code oublié ?',
-    'lock.wait': 'Trop d\'essais. Réessayez dans {s} s.', 'lock.forgotConfirm': 'Pour continuer sans le code, toutes les données de cet appareil seront effacées. Vous pourrez ensuite restaurer une sauvegarde. Effacer maintenant ?', 'lock.erased': 'Données effacées.',
+    'lock.wait': 'Trop d\'essais. Réessayez dans {s} s.', 'lock.forgotConfirm': 'Pour continuer sans le code, toutes les données de cet appareil seront effacées. Vous pourrez ensuite restaurer une sauvegarde, si vous en avez une ; sinon les données seront perdues. Cette action est irréversible.', 'lock.erased': 'Données effacées.',
 
     'hello': 'Bonjour, {name}', 'kind.other': 'Autre source de revenus', 'prov.otherSource': 'Autre source',
     'settings.name': 'Votre nom', 'settings.birth': 'Date de naissance',
@@ -154,6 +158,10 @@
     'csv.header': 'date,type,account,currency,category,amount,note', 'csv.inc': 'income', 'csv.exp': 'expense', 'csv.trf': 'transfer',
     'bud.title': 'Budgets by category', 'bud.in': 'in {cur}', 'bud.ph': 'Budget', 'bud.none': 'No budget set', 'bud.over': 'Over by {x}', 'bud.left': '{x} left', 'bud.aria': 'Budget {cat}',
     'hist.title': 'Last six months', 'hist.aria': 'Income and expenses by month',
+    /* Robustness, PWA, accessibility */
+    'upd.msg': 'Update available', 'upd.reload': 'Reload',
+    'lock.eraseWord': 'ERASE', 'lock.eraseLbl': 'To confirm, type ERASE', 'lock.eraseGo': 'Erase all data', 'lock.cancel': 'Cancel',
+    'lock.forgotBadWord': 'The word does not match: type {word} to erase, or cancel.',
 
     'rec.title': 'Recurring transactions', 'rec.hint': 'Rent, salary, subscriptions… : the transaction is added automatically on each due date, and caught up if you did not open the app.',
     'rec.type': 'Type', 'rec.amount': 'Amount', 'rec.freq': 'Frequency', 'rec.monthly': 'Every month', 'rec.weekly': 'Every week', 'rec.start': 'Starting on',
@@ -172,7 +180,7 @@
     'sec.warn': 'If you forget this code, the data on this device will have to be erased (you can restore it from a backup). Make a backup first. Continue?',
     'sec.badFormat': 'The code must be 4 to 8 digits.', 'sec.mismatch': 'The two codes do not match.', 'sec.wrong': 'Wrong code.', 'sec.saved': 'Code saved.', 'sec.removed': 'Lock turned off.',
     'lock.title': 'App locked', 'lock.prompt': 'Enter your code', 'lock.open': 'Unlock', 'lock.forgot': 'Forgot your code?',
-    'lock.wait': 'Too many attempts. Try again in {s} s.', 'lock.forgotConfirm': 'To continue without the code, all data on this device will be erased. You can then restore a backup. Erase now?', 'lock.erased': 'Data erased.',
+    'lock.wait': 'Too many attempts. Try again in {s} s.', 'lock.forgotConfirm': 'To continue without the code, all data on this device will be erased. You can then restore a backup, if you have one; otherwise the data will be lost. This cannot be undone.', 'lock.erased': 'Data erased.',
 
     'hello': 'Hello, {name}', 'kind.other': 'Other income source', 'prov.otherSource': 'Other source',
     'settings.name': 'Your name', 'settings.birth': 'Date of birth',
