@@ -36,6 +36,10 @@
     'csv.header': 'date,type,compte,devise,categorie,montant,note', 'csv.inc': 'revenu', 'csv.exp': 'depense', 'csv.trf': 'virement',
     'bud.title': 'Budgets par catégorie', 'bud.in': 'en {cur}', 'bud.ph': 'Budget', 'bud.none': 'Aucun budget défini', 'bud.over': 'Dépassé de {x}', 'bud.left': 'Reste {x}', 'bud.aria': 'Budget {cat}',
     'hist.title': 'Six derniers mois', 'hist.aria': 'Revenus et dépenses par mois',
+    /* Robustesse, PWA, accessibilité */
+    'upd.msg': 'Mise à jour disponible', 'upd.reload': 'Recharger',
+    'lock.eraseWord': 'EFFACER', 'lock.eraseLbl': 'Pour confirmer, tapez EFFACER', 'lock.eraseGo': 'Effacer toutes les données', 'lock.cancel': 'Annuler',
+    'lock.forgotBadWord': 'Le mot saisi ne correspond pas : tapez {word} pour effacer, ou annulez.',
 
     'rec.title': 'Opérations récurrentes', 'rec.hint': 'Loyer, salaire, abonnement… : l\'opération est ajoutée automatiquement à chaque échéance, et rattrapée si vous n\'avez pas ouvert l\'application.',
     'rec.type': 'Type', 'rec.amount': 'Montant', 'rec.freq': 'Fréquence', 'rec.monthly': 'Chaque mois', 'rec.weekly': 'Chaque semaine', 'rec.start': 'À partir du',
@@ -54,7 +58,7 @@
     'sec.warn': 'Si vous oubliez ce code, les données de cet appareil devront être effacées (vous pourrez les restaurer depuis une sauvegarde). Faites une sauvegarde avant. Continuer ?',
     'sec.badFormat': 'Le code doit contenir 4 à 8 chiffres.', 'sec.mismatch': 'Les deux codes ne correspondent pas.', 'sec.wrong': 'Code incorrect.', 'sec.saved': 'Code enregistré.', 'sec.removed': 'Verrouillage désactivé.',
     'lock.title': 'Application verrouillée', 'lock.prompt': 'Saisissez votre code', 'lock.open': 'Déverrouiller', 'lock.forgot': 'Code oublié ?',
-    'lock.wait': 'Trop d\'essais. Réessayez dans {s} s.', 'lock.forgotConfirm': 'Pour continuer sans le code, toutes les données de cet appareil seront effacées. Vous pourrez ensuite restaurer une sauvegarde. Effacer maintenant ?', 'lock.erased': 'Données effacées.',
+    'lock.wait': 'Trop d\'essais. Réessayez dans {s} s.', 'lock.forgotConfirm': 'Pour continuer sans le code, toutes les données de cet appareil seront effacées. Vous pourrez ensuite restaurer une sauvegarde, si vous en avez une ; sinon les données seront perdues. Cette action est irréversible.', 'lock.erased': 'Données effacées.',
 
     'hello': 'Bonjour, {name}', 'kind.other': 'Autre source de revenus', 'prov.otherSource': 'Autre source',
     'settings.name': 'Votre nom', 'settings.birth': 'Date de naissance',
@@ -110,10 +114,27 @@
     'err.popup': 'Connexion Google annulée.', 'err.denied': 'Accès à Google Drive refusé.',
     'err.drive403': 'Google Drive a refusé l\'accès : autorisez l\'application à utiliser ses propres données.',
     'err.generic': 'Opération impossible ({m}).',
+    // — Intégrité des données (migration, écriture, récurrences) —
+    'err.saveTx': '⚠ Enregistrement impossible : la modification a été annulée. Faites une sauvegarde et libérez de l\'espace, puis réessayez.',
+    'mig.dropped': '⚠ {n} ligne(s) invalide(s) ont été écartées lors de la mise à jour des données (montant, date ou identifiant incorrect). L\'ancien jeu complet est conservé dans l\'appareil.',
+    'mig.download': 'Télécharger les lignes écartées', 'mig.close': 'Fermer',
+    'rec.pending.msg': 'La règle « {name} » a {n} échéances manquées (du {from} au {to}). Rien n\'a été créé automatiquement.',
+    'rec.pending.create': 'Créer les {n} opérations', 'rec.pending.skip': 'Ignorer les échéances passées',
     'err.save': '⚠ Enregistrement impossible : faites une sauvegarde et libérez de l\'espace.',
     'err.restoreFail': '⚠ Restauration impossible : rien n\'a été modifié.',
     'err.load': 'Lecture des données impossible.', 'err.dataNewer': 'Ces données viennent d\'une version plus récente de l\'application : rechargez la page.',
     'footer.privacy': 'Confidentialité', 'footer.source': 'Code source (licence MIT)',
+    // --- Exactitude : export CSV, annulation de suppression, phrase secrète ---
+    'csv.sep': 'Séparateur CSV', 'csv.sepComma': 'Virgule ( , )', 'csv.sepSemi': 'Point-virgule ( ; ), pour Excel en français',
+    'tx.deleteAria': 'Supprimer l\'opération : {cat}, {date}, {amount}', 'tx.deleted': 'Opération supprimée', 'tx.undoDelete': 'Annuler', 'tx.undoDeleteAria': 'Annuler la suppression de l\'opération',
+    'bk.pass2': 'Confirmer la phrase secrète', 'bk.pass2Ph': 'Saisissez-la une seconde fois',
+    'bk.encOff': 'Ne plus chiffrer mes sauvegardes', 'bk.encOffDone': 'Les prochaines sauvegardes ne seront plus chiffrées.',
+    'bk.encOnHint': 'Vos sauvegardes sont chiffrées : saisissez votre phrase secrète pour en créer une nouvelle.',
+    'err.passMismatch': 'Les deux phrases secrètes ne sont pas identiques : sauvegarde non créée.',
+    'err.encMissing': 'Vos sauvegardes sont chiffrées mais la phrase secrète est vide : rien n\'a été envoyé en clair. Saisissez-la, ou choisissez « Ne plus chiffrer mes sauvegardes ».',
+    'err.verify': 'Vérification du chiffrement impossible : sauvegarde non créée.',
+    'dr.pausedEnc': 'Sauvegarde automatique en pause : saisissez votre phrase secrète (les sauvegardes sont chiffrées).',
+    'onb.pass': 'Phrase secrète de la sauvegarde', 'onb.restoreGo': 'Restaurer', 'onb.passHint': 'Cette sauvegarde est chiffrée : saisissez la phrase secrète utilisée à sa création.',
   };
 
   const en = {
@@ -148,6 +169,10 @@
     'csv.header': 'date,type,account,currency,category,amount,note', 'csv.inc': 'income', 'csv.exp': 'expense', 'csv.trf': 'transfer',
     'bud.title': 'Budgets by category', 'bud.in': 'in {cur}', 'bud.ph': 'Budget', 'bud.none': 'No budget set', 'bud.over': 'Over by {x}', 'bud.left': '{x} left', 'bud.aria': 'Budget {cat}',
     'hist.title': 'Last six months', 'hist.aria': 'Income and expenses by month',
+    /* Robustness, PWA, accessibility */
+    'upd.msg': 'Update available', 'upd.reload': 'Reload',
+    'lock.eraseWord': 'ERASE', 'lock.eraseLbl': 'To confirm, type ERASE', 'lock.eraseGo': 'Erase all data', 'lock.cancel': 'Cancel',
+    'lock.forgotBadWord': 'The word does not match: type {word} to erase, or cancel.',
 
     'rec.title': 'Recurring transactions', 'rec.hint': 'Rent, salary, subscriptions… : the transaction is added automatically on each due date, and caught up if you did not open the app.',
     'rec.type': 'Type', 'rec.amount': 'Amount', 'rec.freq': 'Frequency', 'rec.monthly': 'Every month', 'rec.weekly': 'Every week', 'rec.start': 'Starting on',
@@ -166,7 +191,7 @@
     'sec.warn': 'If you forget this code, the data on this device will have to be erased (you can restore it from a backup). Make a backup first. Continue?',
     'sec.badFormat': 'The code must be 4 to 8 digits.', 'sec.mismatch': 'The two codes do not match.', 'sec.wrong': 'Wrong code.', 'sec.saved': 'Code saved.', 'sec.removed': 'Lock turned off.',
     'lock.title': 'App locked', 'lock.prompt': 'Enter your code', 'lock.open': 'Unlock', 'lock.forgot': 'Forgot your code?',
-    'lock.wait': 'Too many attempts. Try again in {s} s.', 'lock.forgotConfirm': 'To continue without the code, all data on this device will be erased. You can then restore a backup. Erase now?', 'lock.erased': 'Data erased.',
+    'lock.wait': 'Too many attempts. Try again in {s} s.', 'lock.forgotConfirm': 'To continue without the code, all data on this device will be erased. You can then restore a backup, if you have one; otherwise the data will be lost. This cannot be undone.', 'lock.erased': 'Data erased.',
 
     'hello': 'Hello, {name}', 'kind.other': 'Other income source', 'prov.otherSource': 'Other source',
     'settings.name': 'Your name', 'settings.birth': 'Date of birth',
@@ -222,10 +247,27 @@
     'err.popup': 'Google sign-in cancelled.', 'err.denied': 'Access to Google Drive denied.',
     'err.drive403': 'Google Drive refused access: allow the app to use its own data.',
     'err.generic': 'Operation failed ({m}).',
+    // — Data integrity (migration, writes, recurring) —
+    'err.saveTx': '⚠ Could not save: the change was cancelled. Make a backup and free up space, then try again.',
+    'mig.dropped': '⚠ {n} invalid row(s) were set aside while updating your data (bad amount, date or id). The full previous data set is kept on this device.',
+    'mig.download': 'Download the discarded rows', 'mig.close': 'Close',
+    'rec.pending.msg': 'The rule "{name}" has {n} missed occurrences ({from} to {to}). Nothing was created automatically.',
+    'rec.pending.create': 'Create the {n} transactions', 'rec.pending.skip': 'Skip past occurrences',
     'err.save': '⚠ Could not save: make a backup and free up space.',
     'err.restoreFail': '⚠ Restore failed: nothing was changed.',
     'err.load': 'Could not read the data.', 'err.dataNewer': 'This data comes from a newer version of the app: reload the page.',
     'footer.privacy': 'Privacy', 'footer.source': 'Source code (MIT licence)',
+    // --- Accuracy: CSV export, undo delete, passphrase ---
+    'csv.sep': 'CSV separator', 'csv.sepComma': 'Comma ( , )', 'csv.sepSemi': 'Semicolon ( ; ), for Excel in French',
+    'tx.deleteAria': 'Delete transaction: {cat}, {date}, {amount}', 'tx.deleted': 'Transaction deleted', 'tx.undoDelete': 'Undo', 'tx.undoDeleteAria': 'Undo the deletion of the transaction',
+    'bk.pass2': 'Confirm the passphrase', 'bk.pass2Ph': 'Type it a second time',
+    'bk.encOff': 'Stop encrypting my backups', 'bk.encOffDone': 'Next backups will no longer be encrypted.',
+    'bk.encOnHint': 'Your backups are encrypted: enter your passphrase to create a new one.',
+    'err.passMismatch': 'The two passphrases do not match: backup not created.',
+    'err.encMissing': 'Your backups are encrypted but the passphrase is empty: nothing was sent unencrypted. Enter it, or choose "Stop encrypting my backups".',
+    'err.verify': 'Could not verify the encryption: backup not created.',
+    'dr.pausedEnc': 'Automatic backup paused: enter your passphrase (your backups are encrypted).',
+    'onb.pass': 'Backup passphrase', 'onb.restoreGo': 'Restore', 'onb.passHint': 'This backup is encrypted: enter the passphrase used when it was created.',
   };
 
   const DICT = { fr, en };

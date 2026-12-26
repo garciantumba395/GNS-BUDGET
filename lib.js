@@ -15,11 +15,17 @@
   const INC_CATS = ['salary', 'activity', 'otherIncome'];
   const XAF_PER_EUR = 655.957;   // parité fixe du franc CFA (CEMAC) avec l'euro
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const MAX_AMOUNT = 1e12;   // plafond d'un montant : au-delà, la ligne est rejetée (valeurs absurdes ou corrompues)
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
-  const defaultCfg = () => ({ cur: 'USD', rates: {}, budgets: {}, accounts: [], country: '', lang: '', profile: { name: '', birth: '' }, onboarded: false, customCats: [], recurring: [] });
+  const defaultCfg = () => ({ cur: 'USD', rates: {}, budgets: {}, accounts: [], country: '', lang: '', profile: { name: '', birth: '' }, onboarded: false, customCats: [], recurring: [], csvSep: ',' });
   const isCur = c => CURRENCIES.includes(c);
   const displayCur = cfg => (cfg && isCur(cfg.cur) ? cfg.cur : 'USD');
   const round2 = n => Math.round(n * 100) / 100;
+  /* Montant en centimes entiers : toute comparaison de sommes passe par là (0,1 + 0,2 n'est pas 0,3 en flottant). */
+  const cents = n => Math.round(n * 100);
+  /* Date LOCALE AAAA-MM-JJ (jour de l'utilisateur) : toISOString() donnerait le jour UTC, faux entre 00:00 et 02:00 en Afrique centrale. */
+  const localIso = d => { const x = d instanceof Date ? d : new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   const pos = x => Number.isFinite(+x) && +x > 0;
 
   /* Nombre d'unités de la devise pour 1 USD ; NaN si le taux n'est pas connu.
@@ -84,6 +90,16 @@
     return out;
   }
 
+  /* Répartit des montants en centimes entiers dont la somme est exactement celle du total arrondi
+     (méthode du plus fort reste) : les lignes affichées s'additionnent au total affiché. */
+  function apportion(values) {
+    const raw = values.map(v => v * 100), base = raw.map(Math.floor);
+    let rest = Math.round(raw.reduce((a, b) => a + b, 0)) - base.reduce((a, b) => a + b, 0);
+    const order = raw.map((v, i) => [v - base[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+    for (let k = 0; k < order.length && rest > 0; k++, rest--) base[order[k][1]]++;
+    return base.map(c => c / 100);
+  }
+
   /* Soldes cumulés par type de compte (banque, mobile money, espèces, autre source), dans la devise d'affichage. */
   function balanceByKind(cfg, txs) {
     const to = displayCur(cfg), sums = new Map();
@@ -94,7 +110,8 @@
       sums.set(a.kind, (sums.get(a.kind) || 0) + v);
     }
     const total = [...sums.values()].reduce((x, y) => x + y, 0);
-    const rows = KINDS.filter(k => sums.has(k)).map(k => ({ kind: k, amount: round2(sums.get(k)), pct: total > 0 ? sums.get(k) / total : 0 }));
+    const kinds = KINDS.filter(k => sums.has(k)), amts = total > 0 ? apportion(kinds.map(k => sums.get(k))) : kinds.map(k => round2(sums.get(k)));
+    const rows = kinds.map((k, i) => ({ kind: k, amount: amts[i], pct: total > 0 ? sums.get(k) / total : 0 }));
     return { rows, total: round2(total), missing };
   }
 
@@ -121,18 +138,23 @@
       sums.set(k, (sums.get(k) || 0) + v);
     }
     const total = [...sums.values()].reduce((a, b) => a + b, 0);
-    const rows = [...sums].map(([key, a]) => ({ key, amount: round2(a), pct: total ? a / total : 0 }))
+    const ents = [...sums], amts = total > 0 ? apportion(ents.map(e => e[1])) : ents.map(e => round2(e[1]));
+    const rows = ents.map(([key, a], i) => ({ key, amount: amts[i], pct: total ? a / total : 0 }))
       .sort((a, b) => b.amount - a.amount || String(a.key).localeCompare(String(b.key)));
     return { rows, total: round2(total), missing };
   }
 
   /* Cellule CSV : guillemets doublés, et neutralisation des textes que Excel/Sheets exécuteraient comme formule. */
-  function csvCell(v) {
+  /* `sep` : « , » (défaut) ou « ; » (Excel en français). Avec « ; », les nombres prennent la virgule décimale. */
+  function csvCell(v, sep) {
+    sep = sep === ';' ? ';' : ',';
     let s = v == null ? '' : String(v);
     if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
-    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    if (typeof v === 'number' && sep === ';') s = s.replace('.', ',');
+    return s.includes(sep) || /["\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
-  const toCsv = rows => rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  const csvSep = s => (s === ';' ? ';' : ',');
+  const toCsv = (rows, sep) => rows.map(r => r.map(v => csvCell(v, sep)).join(csvSep(sep))).join('\r\n');
 
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -142,8 +164,8 @@
     if (!t || typeof t !== 'object') return null;
     if (!TYPES.includes(t.type) || typeof t.id !== 'string' || !t.id) return null;
     const amount = +t.amount;
-    if (!Number.isFinite(amount) || amount < 0) return null;
-    if (typeof t.date !== 'string' || !DATE_RE.test(t.date)) return null;
+    if (!Number.isFinite(amount) || amount < 0 || amount > MAX_AMOUNT) return null;
+    if (!isDate(t.date)) return null;   // date calendaire réelle (2026-02-31 refusée)
     const o = {
       id: t.id, type: t.type, amount, date: t.date,
       acc: String(t.acc || ''),
@@ -152,17 +174,22 @@
     };
     if (t.type === 'trf') {
       if (t.to) o.to = String(t.to);
-      if (t.amountTo != null && Number.isFinite(+t.amountTo)) o.amountTo = +t.amountTo;
+      if (t.amountTo != null && Number.isFinite(+t.amountTo)) {
+        if (+t.amountTo < 0 || +t.amountTo > MAX_AMOUNT) return null;
+        o.amountTo = +t.amountTo;
+      }
     }
     return o;
   }
 
-  function sanitizeTxList(list) {
+  /* `rejected` (tableau facultatif) reçoit les lignes brutes écartées : invalides ou en double. */
+  function sanitizeTxList(list, rejected) {
     const seen = new Set();
     const out = [];
     for (const t of Array.isArray(list) ? list : []) {
       const s = sanitizeTx(t);
       if (s && !seen.has(s.id)) { seen.add(s.id); out.push(s); }
+      else if (rejected) rejected.push(t);
     }
     return out;
   }
@@ -243,7 +270,7 @@
       if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id || seen.has(r.id)) continue;
       if (r.type !== 'inc' && r.type !== 'exp') continue;
       const amount = +r.amount;
-      if (!Number.isFinite(amount) || amount <= 0 || !FREQS.includes(r.freq) || !isDate(r.start)) continue;
+      if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT || !FREQS.includes(r.freq) || !isDate(r.start)) continue;
       seen.add(r.id);
       out.push({
         id: r.id, type: r.type, amount, freq: r.freq, start: r.start,
@@ -268,33 +295,65 @@
     const dim = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
     return yy + '-' + pad2(mm + 1) + '-' + pad2(Math.min(d, dim));
   }
-  /* Échéances dans ]after, upTo], bornées par la date de fin de la règle. */
+  const dayNum = iso => { const [y, m, d] = iso.split('-').map(Number); return Math.floor(Date.UTC(y, m - 1, d) / 864e5); };
+  /* Indice de la première échéance strictement après `after`, calculé directement (sans reboucler depuis 0). */
+  function firstIndexAfter(rule, after) {
+    if (!after) return 0;
+    let k;
+    if (rule.freq === 'weekly') k = Math.floor((dayNum(after) - dayNum(rule.start)) / 7);
+    else {
+      const [sy, sm] = rule.start.split('-').map(Number), [ay, am] = after.split('-').map(Number);
+      k = (ay * 12 + am) - (sy * 12 + sm);
+    }
+    k = Math.max(0, k - 1);
+    while (occDate(rule, k) <= after) k++;
+    return k;
+  }
+  /* Échéances dans ]after, upTo], bornées par la date de fin de la règle. Aucun plafond caché :
+     `limit` (Infinity possible) est la seule limite ; un garde-fou de 1 million d'itérations évite toute boucle sans fin. */
   function occurrencesBetween(rule, after, upTo, limit) {
     const out = [];
-    for (let k = 0; k < 2500 && out.length < limit; k++) {
+    const k0 = firstIndexAfter(rule, after);
+    for (let k = k0; out.length < limit && k - k0 < 1e6; k++) {
       const d = occDate(rule, k);
       if (d > upTo || (rule.end && d > rule.end)) break;
-      if (!after || d > after) out.push(d);
+      out.push(d);
     }
     return out;
   }
 
+  /* Au-delà de ce nombre d'échéances manquées pour une règle, rien n'est créé sans confirmation de l'utilisateur. */
+  const AUTO_MAX = 24;
+
   /* Opérations à créer pour les échéances passées (rattrapage si l'application n'a pas été ouverte).
-     Identifiants déterministes : jamais de doublon, même après une restauration. 60 échéances par règle et par passage. */
-  function dueTransactions(cfg, txs, today) {
+     Identifiants déterministes : jamais de doublon, même après une restauration.
+     Une règle qui a plus de AUTO_MAX échéances manquées n'est PAS traitée : elle est renvoyée dans `pending`
+     ({id, rule, count, first, last}) tant que son id n'est pas dans opts.confirm ; confirmée, toutes ses échéances sont créées. */
+  function dueTransactions(cfg, txs, today, opts) {
+    const confirm = new Set((opts && opts.confirm) || []);
     const have = new Set(txs.map(t => t.id)), accIds = new Set((cfg.accounts || []).map(a => a.id));
-    const add = [];
+    const add = [], pending = [];
     const recurring = (cfg.recurring || []).map(r => {
       if (!accIds.has(r.acc)) return r;
-      const ds = occurrencesBetween(r, r.lastRun, today, 60);
+      const ds = occurrencesBetween(r, r.lastRun, today, Infinity);
       if (!ds.length) return r;
+      if (ds.length > AUTO_MAX && !confirm.has(r.id)) { pending.push({ id: r.id, rule: r, count: ds.length, first: ds[0], last: ds[ds.length - 1] }); return r; }
       for (const d of ds) {
         const id = 'r-' + r.id + '-' + d;
         if (!have.has(id)) add.push({ id, type: r.type, amount: r.amount, date: d, acc: r.acc, cat: r.cat, note: r.note });
       }
       return { ...r, lastRun: ds[ds.length - 1] };
     });
-    return { tx: add, recurring, changed: add.length > 0 || recurring.some((r, i) => r !== cfg.recurring[i]) };
+    return { tx: add, recurring, pending, changed: add.length > 0 || recurring.some((r, i) => r !== cfg.recurring[i]) };
+  }
+
+  /* Ignore les échéances passées d'une règle (rien n'est créé) : lastRun avance à la dernière échéance échue. */
+  function skipDue(cfg, ruleId, today) {
+    return { ...cfg, recurring: (cfg.recurring || []).map(r => {
+      if (r.id !== ruleId) return r;
+      const ds = occurrencesBetween(r, r.lastRun, today, Infinity);
+      return ds.length ? { ...r, lastRun: ds[ds.length - 1] } : r;
+    }) };
   }
 
   /* Prochaines échéances (dans les `days` jours à venir), de la plus proche à la plus lointaine. */
@@ -308,6 +367,13 @@
   }
 
   /* ---------- Alertes : budgets presque atteints ou dépassés, soldes bas ---------- */
+
+  /* État d'un budget, comparé en centimes entiers : 'over' (dépassé), 'warn' (80 % atteints) ou ''. */
+  function budgetState(spent, budget) {
+    const s = cents(spent), b = cents(budget);
+    if (!(b > 0) || !Number.isFinite(s)) return { kind: '', pct: 0 };
+    return { kind: s > b ? 'over' : s * 10 >= b * 8 ? 'warn' : '', pct: s / b };
+  }
   function alerts(cfg, txs, month) {
     const out = [], to = displayCur(cfg);
     const mt = txs.filter(t => t.type === 'exp' && t.date.slice(0, 7) === month);
@@ -315,9 +381,8 @@
       if (!(+b > 0)) continue;
       const spent = sumConverted(mt.filter(t => t.cat === cat), cfg);
       if (!Number.isFinite(spent) || spent <= 0) continue;
-      const pct = spent / b;
-      if (pct > 1) out.push({ kind: 'over', cat, spent: round2(spent), budget: +b, pct });
-      else if (pct >= 0.8) out.push({ kind: 'warn', cat, spent: round2(spent), budget: +b, pct });
+      const st = budgetState(spent, b);
+      if (st.kind) out.push({ kind: st.kind, cat, spent: round2(spent), budget: +b, pct: st.pct });
     }
     for (const a of cfg.accounts || []) {
       if (!(a.alertBelow > 0)) continue;
@@ -334,30 +399,56 @@
   const SMS_CUR = { '$': 'USD', USD: 'USD', US$: 'USD', CDF: 'CDF', FC: 'CDF', XAF: 'XAF', FCFA: 'XAF', CFA: 'XAF', EUR: 'EUR', '€': 'EUR' };
   const SMS_IN = /(re[çc]u|received|receive|cr[eé]dit|d[eé]p[oô]t|d[eé]pos|cash\s?in)/i;
   const SMS_OUT = /(envoy|\bsent\b|\bsend\b|transf[eé]r|\bpaid\b|pay[eé]|paiement|payment|retrait|withdraw|achat|purchase|d[eé]bit|airtime|recharge)/i;
-  const SMS_SKIP = /(solde|balance|frais|fees?|commission|\bbal\b)\W{0,12}$/i;
+  /* Montants à ignorer : solde, frais, commission, « disponible », « new balance »… juste avant le chiffre. */
+  const SMS_SKIP = /(solde|balance|frais|fees?|commission|\bbal\b|disponible|available|\bavail\b)(?:\s+(?:is|est|are|of|now|de|du|actuel|current))*\W{0,12}$/i;
+  const SMS_ANY = new RegExp(SMS_IN.source + '|' + SMS_OUT.source, 'gi');
+  /* Phrase (entre deux points suivis d'une majuscule, ou retours à la ligne) qui contient la position donnée. */
+  function smsSentence(raw, pos) {
+    let from = 0, to = raw.length;
+    const re = /[.!?]\s+(?=[A-ZÀ-Ý])|\n+/g;
+    let m;
+    while ((m = re.exec(raw))) {
+      const end = m.index + m[0].length;
+      if (end <= pos) from = end; else { to = m.index + 1; break; }
+    }
+    return [from, to];
+  }
+  /* Sens de l'opération : mots-clés de la phrase du montant ; « reçu / crédité / dépôt » l'emportent sur
+     « paiement / transfert » dans la même phrase ; sinon le mot-clé le plus proche du montant dans tout le message. */
+  function smsDirection(raw, aStart, aEnd) {
+    const [from, to] = smsSentence(raw, aStart), sent = raw.slice(from, to);
+    const hasIn = SMS_IN.test(sent), hasOut = SMS_OUT.test(sent);
+    if (hasIn) return 'inc';
+    if (hasOut) return 'exp';
+    let best = null;
+    for (const m of raw.matchAll(SMS_ANY)) {
+      const d = m.index >= aEnd ? m.index - aEnd : aStart - (m.index + m[0].length);
+      if (!best || d < best.d) best = { d, inc: SMS_IN.test(m[0]) };
+    }
+    return best ? (best.inc ? 'inc' : 'exp') : null;
+  }
   function parseSms(text) {
     const raw = String(text == null ? '' : text).replace(/[\u00a0\u202f]/g, ' ').slice(0, 1000);
     const num = '(\\d{1,3}(?:[ .,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
     const cur = '(US\\$|USD|CDF|XAF|FCFA|CFA|FC|EUR|\\$|€)';
     const re = new RegExp('(?:' + cur + '\\s*' + num + '|' + num + '\\s*' + cur + ')(?![\\w])', 'gi');
-    let amount = null, curr = null, idx = -1, m;
+    let amount = null, curr = null, idx = -1, end = -1, m;
     while ((m = re.exec(raw))) {
-      if (SMS_SKIP.test(raw.slice(Math.max(0, m.index - 20), m.index))) continue;
+      if (SMS_SKIP.test(raw.slice(Math.max(0, m.index - 30), m.index))) continue;
       const c = (m[1] || m[4]).toUpperCase(), n = m[2] || m[3];
       let v = n;
       if (/[.,]\d{1,2}$/.test(v) && !/^\d{1,3}([.,]\d{3})+$/.test(v)) { v = v.replace(/[ .,](?=\d{3}\b)/g, '').replace(',', '.'); }
       else v = v.replace(/[ .,]/g, '');
       const x = parseFloat(v);
-      if (Number.isFinite(x) && x > 0 && SMS_CUR[c]) { amount = x; curr = SMS_CUR[c]; idx = m.index; break; }
+      if (Number.isFinite(x) && x > 0 && SMS_CUR[c]) { amount = x; curr = SMS_CUR[c]; idx = m.index; end = m.index + m[0].length; break; }
     }
     if (amount == null) return { ok: false };
-    const pin = raw.search(SMS_IN), pout = raw.search(SMS_OUT);
-    const type = pin < 0 && pout < 0 ? null : pout < 0 || (pin >= 0 && pin < pout) ? 'inc' : 'exp';
+    const type = smsDirection(raw, idx, end);
     let date = '';
     const dm = raw.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})\b/);
     if (dm) {
       const y = dm[3].length === 2 ? '20' + dm[3] : dm[3], iso = y + '-' + pad2(+dm[2]) + '-' + pad2(+dm[1]);
-      if (isDate(iso) && +dm[2] >= 1 && +dm[2] <= 12 && iso <= new Date(Date.now() + 864e5).toISOString().slice(0, 10)) date = iso;
+      if (isDate(iso) && +dm[2] >= 1 && +dm[2] <= 12 && iso <= localIso(new Date(Date.now() + 864e5))) date = iso;
     }
     const ref = raw.match(/(?:\bref(?:erence|[ée]rence)?|\bid\b|\btxn\b|\btrans(?:action)?\.?)\s*[:#]?\s*([A-Z0-9]{6,20})/i);
     const who = raw.match(/(?:^|[\s(])(?:à|a|to|vers|from|de)\s+([A-Z][A-Za-zÀ-ÿ'-]+(?:\s+[A-Z][A-Za-zÀ-ÿ'-]+){0,2})/);
@@ -372,7 +463,7 @@
     for (const k of CURRENCIES) if (k !== 'USD' && c.rates && pos(c.rates[k])) rates[k] = +c.rates[k];
     const budgets = {};
     for (const [k, v] of Object.entries(c.budgets && typeof c.budgets === 'object' ? c.budgets : {})) {
-      if (Number.isFinite(+v) && +v >= 0) budgets[String(k).slice(0, 40)] = +v;
+      if (Number.isFinite(+v) && +v >= 0) Object.defineProperty(budgets, String(k).slice(0, 40), { value: +v, enumerable: true, writable: true, configurable: true });
     }
     const seen = new Set();
     const accounts = [];
@@ -391,7 +482,7 @@
       accounts.push(acc);
     }
     const p = c.profile && typeof c.profile === 'object' ? c.profile : {};
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localIso(new Date());
     const birth = typeof p.birth === 'string' && DATE_RE.test(p.birth) && p.birth >= '1900-01-01' && p.birth <= today ? p.birth : '';
     const custom = [];
     for (const n of Array.isArray(c.customCats) ? c.customCats : []) {
@@ -407,6 +498,7 @@
       onboarded: c.onboarded === true,
       customCats: custom,
       recurring: sanitizeRecurring(c.recurring),
+      csvSep: csvSep(c.csvSep),
     };
   }
 
@@ -420,6 +512,7 @@
     'Abonnements': 'subscriptions', 'Éducation': 'education', 'Autres': 'other',
     'Salaire': 'salary', 'Activité': 'activity', 'Autres revenus': 'otherIncome', 'Virement': 'transfer',
   };
+  const catV2 = k => (typeof k === 'string' && hasOwn(CAT_V2, k) ? CAT_V2[k] : k);   // « constructor » ou « __proto__ » restent des noms ordinaires
   const obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 
   const MIGRATIONS = {
@@ -437,9 +530,9 @@
       if (pos(cfg.rate)) rates.CDF = +cfg.rate;
       else if (usesCdf) rates.CDF = 2800;   // taux par défaut des versions précédentes (hypothèse, modifiable)
       const budgets = {};
-      for (const [k, v] of Object.entries(obj(cfg.budgets))) budgets[CAT_V2[k] || k] = v;
-      const accounts = (Array.isArray(cfg.accounts) ? cfg.accounts : []).map(a => ({ ...obj(a), kind: KIND_V2[obj(a).kind] || obj(a).kind }));
-      const tx = (Array.isArray(d.tx) ? d.tx : []).map(t => ({ ...obj(t), cat: CAT_V2[obj(t).cat] || obj(t).cat }));
+      for (const [k, v] of Object.entries(obj(cfg.budgets))) Object.defineProperty(budgets, catV2(k), { value: v, enumerable: true, writable: true, configurable: true });
+      const accounts = (Array.isArray(cfg.accounts) ? cfg.accounts : []).map(a => ({ ...obj(a), kind: hasOwn(KIND_V2, obj(a).kind) ? KIND_V2[obj(a).kind] : obj(a).kind }));
+      const tx = (Array.isArray(d.tx) ? d.tx : []).map(t => ({ ...obj(t), cat: catV2(obj(t).cat) }));
       const { rate, ...rest } = cfg;
       // Les personnes qui utilisaient déjà l'application ne repassent pas par l'assistant de première utilisation.
       const used = accounts.length > 0 || tx.length > 0;
@@ -453,13 +546,32 @@
   /* Met n'importe quelles données (ancienne version ou sauvegarde) au format courant. */
   function migrate(data) {
     let d = data && typeof data === 'object' ? data : {};
-    let v = Number.isInteger(d.schema) ? d.schema : 1;
-    if (v > SCHEMA) throw new Error('schema-too-new');
+    if (d.schema !== undefined && !(Number.isInteger(d.schema) && d.schema >= 1 && d.schema <= SCHEMA)) {
+      throw new Error(Number.isInteger(d.schema) && d.schema > SCHEMA ? 'schema-too-new' : 'invalid');   // schéma : entier de 1 à SCHEMA, sinon refus
+    }
+    let v = d.schema === undefined ? 1 : d.schema;
     while (v < SCHEMA) {
       d = MIGRATIONS[v](d);
       v = d.schema;
     }
-    return { schema: SCHEMA, cfg: sanitizeCfg(d.cfg), tx: sanitizeTxList(d.tx) };
+    const dropped = [];
+    const out = { schema: SCHEMA, cfg: sanitizeCfg(d.cfg), tx: sanitizeTxList(d.tx, dropped) };
+    // Lignes écartées (invalides ou en double) : non énumérable, pour ne pas changer la forme des données enregistrées.
+    Object.defineProperty(out, 'dropped', { value: dropped, enumerable: false });
+    return out;
+  }
+
+  /* Fusion de la configuration entre onglets : pour chaque clé, ma valeur si je l'ai modifiée depuis `base`
+     (la configuration que j'avais lue), sinon la valeur actuellement enregistrée (`stored`, écrite par un autre onglet). */
+  function mergeCfg(base, stored, mine) {
+    base = base || {}; stored = stored || {}; mine = mine || {};
+    const out = {};
+    for (const k of new Set([...Object.keys(mine), ...Object.keys(stored), ...Object.keys(base)])) {
+      const changed = JSON.stringify(mine[k]) !== JSON.stringify(base[k]);
+      const v = changed ? mine[k] : stored[k];
+      if (v !== undefined) Object.defineProperty(out, k, { value: v, enumerable: true, writable: true, configurable: true });
+    }
+    return out;
   }
 
   /* ---------- Sauvegarde ---------- */
@@ -479,7 +591,7 @@
   const api = {
     SCHEMA, CURRENCIES, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
-    currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
+    currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, skipDue, AUTO_MAX, MAX_AMOUNT, mergeCfg, isDate, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, csvSep, localIso, cents, round2, budgetState, apportion, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.GNSLib = api;

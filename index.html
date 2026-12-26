@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>GNS Budget</title>
 <meta name="claude:search" content="Application de budget personnel : on enregistre revenus et dépenses, on fixe un budget mensuel par catégorie et on suit la consommation avec des barres de progression et un historique sur six mois. Style tableau de bord sobre, clair ou sombre. Aussi appelée suivi de dépenses ou gestionnaire de finances personnelles.">
 <meta name="description" content="Suivez vos comptes bancaires et mobile money, vos dépenses et vos budgets. Français / English.">
@@ -19,20 +20,20 @@
 :root{
   color-scheme:light dark;
   --bg:#f2f2f7; --card:#ffffff; --ink:#1c1c1e; --muted:#6c6c70; --line:rgba(60,60,67,.16); --fill:rgba(118,118,128,.12);
-  --seg-on:#ffffff; --accent:#007aff; --accent-ink:#ffffff; --good:#248a3d; --warn:#c93400; --bad:#d70015; --track:rgba(118,118,128,.18);
+  --seg-on:#ffffff; --accent:#005fc7; --accent-ink:#ffffff; --good:#1e7a34; --warn:#c93400; --bad:#d70015; --track:rgba(118,118,128,.18);
   --shadow:0 1px 2px rgba(0,0,0,.05),0 6px 20px rgba(0,0,0,.04);
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#000000; --card:#1c1c1e; --ink:#ffffff; --muted:#98989f; --line:rgba(84,84,88,.55); --fill:rgba(118,118,128,.24);
-  --seg-on:#636366; --accent:#0a84ff; --good:#30d158; --warn:#ff9f0a; --bad:#ff453a; --track:rgba(118,118,128,.32); --shadow:none}}
+  --seg-on:#636366; --accent:#4da3ff; --accent-ink:#000000; --good:#30d158; --warn:#ff9f0a; --bad:#ff453a; --track:rgba(118,118,128,.32); --shadow:none}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 var(--font);-webkit-font-smoothing:antialiased}
 .wrap{max-width:1120px;margin:0 auto;padding:0 20px 56px}
 header{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;
-  margin:0 -20px 20px;padding:14px 20px;background:color-mix(in srgb,var(--bg) 78%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line)}
+  margin:0 -20px 20px;padding:14px 20px;background:var(--bg);background:color-mix(in srgb,var(--bg) 78%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--line)}
 h1{display:flex;align-items:center;font:700 28px/1.1 var(--font);letter-spacing:-.02em;margin:0}
 h2{font:700 22px/1.2 var(--font);letter-spacing:-.015em;margin:0 0 14px}
 h3{font:600 17px/1.3 var(--font);margin:0 0 8px}
@@ -44,8 +45,8 @@ select{appearance:none;-webkit-appearance:none;padding-right:30px;background-ima
 button{cursor:pointer;border:0;background:var(--fill);color:var(--accent);border-radius:10px;padding:10px 16px;min-height:44px;font-weight:500;transition:opacity .15s,transform .1s}
 button:active{opacity:.6;transform:scale(.98)}
 button.primary{background:var(--accent);color:var(--accent-ink);font-weight:600;border-radius:12px}
-button.ghost{background:none;color:var(--accent);padding:6px 10px;min-height:36px}
-:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:2px}
+button.ghost{background:none;color:var(--accent);padding:6px 10px;min-height:44px}
+:focus-visible{outline:3px solid var(--accent);outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:2px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px;margin-bottom:20px}
 .tile,.card{background:var(--card);border-radius:20px;padding:20px;box-shadow:var(--shadow)}
 .tile small{color:var(--muted);display:block;font-size:13px;font-weight:500;margin-bottom:4px}
@@ -59,12 +60,13 @@ form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 form .full{grid-column:1/-1}
 label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:500;color:var(--muted)}
 .seg{display:flex;gap:2px;padding:2px;background:var(--fill);border-radius:10px}
-.seg button{flex:1;background:transparent;color:var(--ink);border-radius:8px;min-height:36px;padding:6px 12px;font-size:15px}
+.seg button{flex:1;background:transparent;color:var(--ink);border-radius:8px;min-height:44px;padding:6px 12px;font-size:15px}
 .seg button[aria-pressed=true]{background:var(--seg-on);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
-.seg.sm button{min-height:30px;padding:3px 12px;font-size:14px}
+.seg.sm button{min-height:44px;padding:3px 12px;font-size:14px}
 ul{list-style:none;margin:0;padding:0}
-.tx{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:12px 0;border-top:.5px solid var(--line)}
+.tx{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:12px 0;border-top:.5px solid var(--line)}
 .tx:first-child{border-top:0}
+@media(max-width:420px){.tx{grid-template-columns:minmax(0,1fr) auto}.tx>button{grid-column:1/-1;justify-self:end;min-height:44px}}
 .tx small{color:var(--muted);display:block;font-size:13px}
 .amt{font-variant-numeric:tabular-nums;font-weight:600}
 .amt.inc{color:var(--good)}
@@ -74,14 +76,14 @@ ul{list-style:none;margin:0;padding:0}
 .track{height:8px;border-radius:99px;background:var(--track);overflow:hidden;margin:8px 0 4px}
 .fill{height:100%;border-radius:99px;background:var(--good);transition:width .3s}
 .fill.warn{background:var(--warn)}.fill.bad{background:var(--bad)}
-.brow input{width:112px;min-height:34px;padding:4px 8px;text-align:right}
+.brow input{width:112px;min-height:44px;padding:4px 8px;text-align:right}
 .accs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-bottom:18px}
 .acc{border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
 .acc .kind{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .acc .kind::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--muted)}
 .acc.bk .kind::before{background:var(--accent)}.acc.mm .kind::before{background:var(--warn)}.acc.cs .kind::before{background:var(--good)}
 .acc b.bal{font:700 24px/1.2 var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.acc input{min-height:36px;padding:6px 10px}
+.acc input{min-height:44px;padding:6px 10px}
 #af{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));align-items:end}
 .hint{color:var(--muted);font-size:13px;margin:6px 0 0}
 #bk h3{margin:18px 0 4px}
@@ -97,7 +99,7 @@ footer a{color:inherit}
 #dash{margin-bottom:20px}
 .dhead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:6px}
 .dhead h2{margin:0}
-.dhead .seg{min-width:270px}
+.dhead .seg{min-width:min(270px,100%)}
 .seg button{white-space:nowrap}
 .dgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:14px}
 @media (max-width:800px){.dgrid{grid-template-columns:minmax(0,1fr)}}
@@ -107,7 +109,7 @@ footer a{color:inherit}
 #donut{width:100%;display:block}
 .slice{cursor:pointer;transition:stroke-width .2s,opacity .2s}
 .slice.dim{opacity:.3}
-.donutc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 22%;pointer-events:none}
+.donutc{position:absolute;top:0;left:0;right:0;bottom:0;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 22%;pointer-events:none}
 .donutc small{color:var(--muted);font-size:12px;font-weight:500;line-height:1.2}
 .donutc b{font:700 19px/1.2 var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .lrow{display:grid;grid-template-columns:12px 1fr auto auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;color:var(--ink);border-radius:10px;padding:8px 10px;min-height:44px;font-weight:400}
@@ -117,7 +119,7 @@ footer a{color:inherit}
 .lrow .v{font-variant-numeric:tabular-nums}
 .lrow .p{color:var(--muted);font-variant-numeric:tabular-nums;min-width:3.2em;text-align:right}
 #hist{width:100%;height:auto;display:block}
-#hist text{fill:var(--muted);font-size:10px;font-family:var(--font)}
+#hist text{fill:var(--muted);font-size:15px;font-family:var(--font)}
 #hist g{cursor:pointer;outline:none}
 #hist g:focus-visible rect.hit{stroke:var(--accent);stroke-width:2}
 #histInfo{min-height:2.6em}
@@ -135,7 +137,7 @@ footer a{color:inherit}
 .wealth #wTotal{font:700 34px/1.1 var(--font);letter-spacing:-.025em;font-variant-numeric:tabular-nums;display:block;margin:4px 0}
 .wk{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;font-variant-numeric:tabular-nums}
 .wk .track{grid-column:1/-1;height:6px;margin:2px 0 0}
-.sheet{position:fixed;inset:0;z-index:100;display:flex;align-items:flex-start;justify-content:center;overflow:auto;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);padding:max(20px,env(safe-area-inset-top)) 16px 40px}
+.sheet{position:fixed;top:0;left:0;right:0;bottom:0;inset:0;z-index:100;display:flex;align-items:flex-start;justify-content:center;overflow:auto;background:var(--bg);background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);padding:max(20px,env(safe-area-inset-top)) 16px 40px}
 .sheetc{width:min(520px,100%);background:var(--card);border-radius:24px;padding:28px 24px;box-shadow:0 20px 60px rgba(0,0,0,.18);margin:auto 0}
 .sheetc .logo.big{width:64px;height:64px;border-radius:15px;margin:0 0 14px}
 .stack{display:flex;flex-direction:column;gap:14px;grid-template-columns:none}
@@ -147,9 +149,11 @@ footer a{color:inherit}
 .sheetc .actions{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .err{color:var(--bad);font-size:14px;min-height:1.2em;margin:0}
 body.locked{overflow:hidden}
+body.locked .wrap{visibility:hidden}   /* secours si inert n'existe pas : rien de lisible ni de focalisable derrière le verrou */
 .alerts{display:flex;flex-direction:column;gap:8px;margin:14px 0 4px}
-.alert{padding:10px 14px;border-radius:12px;font-size:14px;font-weight:500;background:color-mix(in srgb,var(--warn) 14%,var(--card));color:var(--ink);border-left:4px solid var(--warn)}
-.alert.over,.alert.low{background:color-mix(in srgb,var(--bad) 12%,var(--card));border-left-color:var(--bad)}
+.alert{padding:10px 14px;border-radius:12px;font-size:14px;font-weight:500;background:var(--card);background:color-mix(in srgb,var(--warn) 14%,var(--card));color:var(--ink);border-left:4px solid var(--warn)}
+.alert::before{content:"! ";font-weight:700}   /* l'état ne repose pas que sur la couleur */
+.alert.over,.alert.low{background:var(--card);background:color-mix(in srgb,var(--bad) 12%,var(--card));border-left-color:var(--bad)}
 details.full{background:var(--bg);border-radius:12px;padding:10px 14px}
 details.full summary{cursor:pointer;font-weight:600;color:var(--accent);font-size:15px}
 details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;background:var(--fill);color:var(--ink);font:inherit;padding:10px;resize:vertical;min-height:72px}
@@ -158,9 +162,12 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 .cat-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-top:.5px solid var(--line)}
 .cat-row small{color:var(--muted);display:block;font-size:13px}.cat-row b{overflow-wrap:anywhere}
 .cat-row.edit{grid-template-columns:minmax(0,1fr) auto auto}.cat-row.edit input{grid-column:1/-1}
+.sheetc button.danger{color:var(--bad)}
 .cat-row button{min-height:44px;min-width:44px}.cat-row button.danger{color:var(--bad,#d70015)}
 @media(max-width:480px){.cat-row{grid-template-columns:1fr 1fr}.cat-row>div:first-child{grid-column:1/-1}}
 .rec-row:first-child{border-top:0}
+#upd{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:50;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:6px 6px 6px 16px;border-radius:99px;background:var(--ink);color:var(--bg);font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#upd button{background:var(--card);color:var(--accent);border-radius:99px;font-weight:600;white-space:nowrap}
 .badge{display:inline-block;font-size:12px;color:var(--accent);margin-left:6px}
 @media print{
   @page{margin:14mm}
@@ -183,6 +190,7 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       <button id="next" data-i18n-aria="nav.next">›</button>
     </div>
   </header>
+  <main id="main">
   <div id="printHead"><h1>GNS Budget</h1><p id="printSub"></p></div>
   <p id="local" class="card noprint" role="status" style="margin:0 0 20px;font-size:14px"></p>
   <p id="rateWarn" class="card" role="alert" hidden></p>
@@ -212,7 +220,7 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       </div>
       <div>
         <h3 data-i18n="dash.trend">Revenus et dépenses</h3>
-        <svg id="hist" viewBox="0 0 400 170" role="img" data-i18n-aria="hist.aria"></svg>
+        <svg id="hist" viewBox="0 0 400 170" role="group" data-i18n-aria="hist.aria"></svg>
         <div class="legend" style="display:flex;gap:14px;color:var(--muted);font-size:13px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;background:var(--good)"></i><span data-i18n="tile.income">Revenus</span></span><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;background:var(--bad)"></i><span data-i18n="tile.expenses">Dépenses</span></span></div>
         <p class="hint" id="histInfo" role="status"></p>
         <h3 style="margin-top:14px" data-i18n="dash.top">Plus grosses dépenses</h3>
@@ -223,6 +231,7 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       <h3 data-i18n="exp.title">Exporter mes dépenses</h3>
       <p class="hint" style="margin:0" id="expHint"></p>
       <div class="bar"><button id="expDetail" data-i18n="exp.detail">Détail (CSV)</button><button id="expSum" data-i18n="exp.summary">Résumé (CSV)</button><button id="expPdf" data-i18n="exp.pdf">Rapport (PDF)</button></div>
+      <label style="margin-top:10px"><span data-i18n="csv.sep">Séparateur CSV</span><select id="csvSep"><option value="," data-i18n="csv.sepComma"></option><option value=";" data-i18n="csv.sepSemi"></option></select></label>
       <p id="expStatus" role="status" style="margin:8px 0 0"></p>
     </div>
   </section>
@@ -326,6 +335,9 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
         <h2 data-i18n="bk.title">Sauvegarde</h2>
         <div class="bar"><button id="bak" data-i18n="bk.file">Sauvegarder dans un fichier</button><button id="rst" data-i18n="bk.restore">Restaurer un fichier</button><input id="rstf" type="file" accept="application/json,.json" hidden></div>
         <label style="margin-top:12px"><span data-i18n="bk.pass">Phrase secrète (facultative)</span><input id="pass" type="password" autocomplete="off" data-i18n-ph="bk.passPh"></label>
+        <label id="pass2W" style="margin-top:12px" hidden><span data-i18n="bk.pass2">Confirmer la phrase secrète</span><input id="pass2" type="password" autocomplete="off" data-i18n-ph="bk.pass2Ph"></label>
+        <p class="hint" id="encHint" hidden></p>
+        <div class="bar" id="encOffW" hidden><button id="encOff" class="ghost" type="button" data-i18n="bk.encOff">Ne plus chiffrer mes sauvegardes</button></div>
         <p class="hint" data-i18n="bk.passHint"></p>
         <div id="drive" hidden>
           <h3 data-i18n="dr.title">Google Drive</h3>
@@ -337,6 +349,8 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       </section>
     </div>
   </div>
+  </main>
+  <div id="upd" role="status" hidden><span data-i18n="upd.msg">Mise à jour disponible</span><button type="button" id="updGo" data-i18n="upd.reload">Recharger</button></div>
   <footer><a href="confidentialite.html" data-i18n="footer.privacy">Confidentialité</a><a href="https://github.com/garciantumba395/GNS-BUDGET" data-i18n="footer.source">Code source (licence MIT)</a></footer>
 </div>
 <div id="onb" class="sheet" role="dialog" aria-modal="true" aria-labelledby="onbT" hidden>
@@ -355,6 +369,12 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
         <p class="hint" style="margin:0" data-i18n="onb.privacy"></p>
         <p class="err" id="onbErr1" role="alert"></p>
         <div class="actions"><button class="primary" type="submit" data-i18n="onb.next">Continuer</button><button class="ghost" type="button" id="onbRestore" data-i18n="onb.restore"></button></div>
+      </form>
+      <form id="onbRestoreBox" class="stack" style="margin-top:14px" hidden novalidate>
+        <label><span data-i18n="onb.pass">Phrase secrète de la sauvegarde</span><input id="onbPass" type="password" autocomplete="off"></label>
+        <p class="hint" style="margin:0" data-i18n="onb.passHint"></p>
+        <p class="err" id="onbRErr" role="alert"></p>
+        <div class="actions"><button class="primary" type="submit" data-i18n="onb.restoreGo">Restaurer</button></div>
       </form>
     </div>
     <div id="onb2" hidden>
@@ -387,9 +407,16 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       <label><span data-i18n="lock.prompt">Saisissez votre code</span><input id="lpin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
       <p class="err" id="lockErr" role="alert"></p>
       <div class="actions"><button class="primary" type="submit" data-i18n="lock.open">Déverrouiller</button><button class="ghost" type="button" id="lockForgot" data-i18n="lock.forgot"></button></div>
+      <div id="forgotBox" class="stack" hidden>
+        <p class="hint" style="margin:0" data-i18n="lock.forgotConfirm"></p>
+        <label><span data-i18n="lock.eraseLbl"></span><input id="forgotWord" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"></label>
+        <p class="err" id="forgotErr" role="alert"></p>
+        <div class="actions"><button type="button" id="forgotGo" class="danger" data-i18n="lock.eraseGo"></button><button type="button" class="ghost" id="forgotNo" data-i18n="lock.cancel"></button></div>
+      </div>
     </form>
   </div>
 </div>
+<div id="delBar" role="status" aria-live="polite" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:90;display:flex;gap:12px;align-items:center;background:var(--card);color:var(--ink);border:.5px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.25)"><span id="delMsg"></span><button id="delUndo" type="button" class="primary" data-i18n="tx.undoDelete" data-i18n-aria="tx.undoDeleteAria">Annuler</button></div>
 <script src="config.js"></script>
 <script src="lib.js"></script>
 <script src="catalog.js"></script>
@@ -397,10 +424,12 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 <script src="storage.js"></script>
 <script src="crypto.js"></script>
 <script src="drive.js"></script>
+<script src="native.js"></script>
 <script>
 const L=GNSLib,C=GNSCatalog,I=GNSI18n;
 const $=i=>document.getElementById(i);
-const st={tx:[],cfg:L.defaultCfg(),month:new Date().toISOString().slice(0,7),type:'exp',period:1,by:'cat',sel:''};
+const todayIso=()=>L.localIso(new Date());   // jour LOCAL (jamais toISOString : c'est le jour UTC)
+const st={tx:[],cfg:L.defaultCfg(),month:todayIso().slice(0,7),type:'exp',period:1,by:'cat',sel:''};
 let store=GNSStorage.memory();   // remplacé par le vrai stockage dès son ouverture
 const pending=new Set();
 const tzCountry=()=>{try{return C.countryFromTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone)}catch(e){return ''}};
@@ -408,10 +437,40 @@ const lang=()=>st.cfg.lang||I.detect(navigator.language);
 const country=()=>st.cfg.country||tzCountry();
 const T=(k,v)=>I.t(lang(),k,v);
 const loc=()=>I.LOCALES[lang()]||'fr-FR';
-function run(p){const q=p.then(()=>scheduleDrive(),e=>{console.error(e);$('status').textContent=T('err.save')}).finally(()=>pending.delete(q));pending.add(q)}
+function run(p,onFail){const q=p.then(()=>scheduleDrive(),e=>{console.error(e);$('status').textContent=T('err.save');(onFail||saveFailed)(e)}).finally(()=>pending.delete(q));pending.add(q)}
+/* ---------- Intégrité : alertes d'écriture, bandeaux, synchronisation entre onglets ---------- */
+/* Alerte visible (role=alert) juste après le formulaire concerné. */
+function alertNear(form,msg){
+  let a=form.nextElementSibling;
+  if(!a||!a.classList.contains('save-alert')){a=el('p',{className:'save-alert hint',role:'alert'});a.style.cssText='color:var(--neg,#c0392b);font-weight:600;margin:8px 0';form.after(a)}
+  a.textContent=msg;a.hidden=!msg;return a}
+/* Échec d'écriture sans formulaire dédié : on relit l'état réel du stockage (annule la modification en mémoire) et on alerte en haut de page. */
+async function saveFailed(){
+  try{await resync()}catch(e){}
+  const a=alertNear($('local'),T('err.save'));a.id='saveAlert'}
+function notice(id,...kids){
+  let box=$('notices');if(!box){box=el('div',{id:'notices',className:'noprint'});$('local').before(box)}
+  let n=$(id);if(!n){n=el('div',{id,className:'card',role:'status'});n.style.cssText='margin:0 0 12px;font-size:14px';box.append(n)}
+  n.replaceChildren(...kids);return n}
+/* Lignes écartées par une migration ou une restauration : bandeau fermable + téléchargement des lignes. */
+function showDropped(rows){
+  if(!rows||!rows.length){dismissNotice('droppedNotice');return}
+  const dl=el('button',{textContent:T('mig.download')}),cl=el('button',{textContent:T('mig.close')});
+  dl.onclick=()=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(rows,null,1)],{type:'application/json'})),download:'gns-budget-lignes-ecartees.json'});document.body.append(a);a.click();a.remove()};
+  cl.onclick=()=>{dismissNotice('droppedNotice');run(store.setMeta('dropped',null))};
+  notice('droppedNotice',el('p',{textContent:T('mig.dropped',{n:rows.length})}),el('div',{className:'bar'},dl,cl))}
+function dismissNotice(id){const n=$(id);if(n)n.remove()}
+/* Resynchronise la mémoire avec le stockage : après l'écriture d'un autre onglet, ou après un échec d'écriture. */
+let resyncing=null;
+function resync(){
+  if(resyncing)return resyncing;
+  resyncing=(async()=>{await window.gnsIdle();const d=await store.read();st.cfg=d.cfg;st.tx=d.tx;
+    applyI18n();fillSettings();fillCats();render();renderCats();updateProfile()})().finally(()=>{resyncing=null});
+  return resyncing}
 window.gnsIdle=()=>Promise.allSettled([...pending]);
 const noDec=c=>c==='CDF'||c==='XAF';
-const fmtC=(n,c)=>Number.isFinite(n)?new Intl.NumberFormat(loc(),{style:'currency',currency:c,maximumFractionDigits:noDec(c)?0:2}).format(n):'—';
+const tidy=(n,c)=>{n=noDec(c)?Math.round(n):L.round2(n);return Object.is(n,-0)?0:n};   // pas de « -0,00 » ni de bruit flottant
+const fmtC=(n,c)=>Number.isFinite(n)?new Intl.NumberFormat(loc(),{style:'currency',currency:c,maximumFractionDigits:noDec(c)?0:2}).format(tidy(n,c)):'—';
 const dcur=()=>L.displayCur(st.cfg);
 const fmt=n=>fmtC(n,dcur());
 const conv=(n,f,t)=>L.conv(n,f,t,st.cfg.rates);
@@ -420,8 +479,17 @@ let toEdited=false;
 const monthOf=t=>t.date.slice(0,7);
 const shift=L.shiftMonth;
 const sum=a=>L.sumConverted(a,st.cfg);
-const dateStr=iso=>new Date(iso).toLocaleDateString(loc());
+const dateStr=iso=>new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso)?iso+'T12:00':iso).toLocaleDateString(loc());
 function el(tag,props,...kids){const e=document.createElement(tag);Object.assign(e,props||{});kids.forEach(k=>e.append(k));return e}
+/* Remplace le contenu de `box` en gardant les champs déjà présents (même id) : le focus et la saisie survivent au rendu.
+   Les gestionnaires `onchange` doivent donc lire `this` et non une variable de fermeture. */
+function setKeepingFields(box,nodes){
+  const ae=document.activeElement;
+  nodes.forEach(n=>n.querySelectorAll&&n.querySelectorAll('input[id]').forEach(ni=>{
+    const old=document.getElementById(ni.id);if(!old||old===ni||!box.contains(old))return;
+    if(old!==document.activeElement)old.value=ni.value;
+    old.placeholder=ni.placeholder;if(ni.hasAttribute('aria-label'))old.setAttribute('aria-label',ni.getAttribute('aria-label'));old.onchange=ni.onchange;ni.replaceWith(old)}));
+  box.replaceChildren(...nodes);if(ae&&ae!==document.activeElement&&box.contains(ae))ae.focus()}
 /* Dépense absente de la liste : on retrouve la catégorie prédéfinie ou personnelle de même nom, sinon on la crée. */
 function resolveCustomCat(raw){
   const name=L.normCat(raw);if(!name)return '';
@@ -442,7 +510,7 @@ function applyI18n(){
   document.querySelectorAll('#akind option').forEach(o=>{o.textContent=T('kind.'+o.value)});
 }
 function fillSettings(){
-  $('lang').replaceChildren(...L.LANGS.map(c=>el('option',{value:c,textContent:I.NAMES[c]})));$('lang').value=lang();
+  $('lang').replaceChildren(...L.LANGS.map(c=>el('option',{value:c,textContent:I.NAMES[c]})));$('lang').value=lang();$('csvSep').value=L.csvSep(st.cfg.csvSep);
   $('country').replaceChildren(el('option',{value:'',textContent:T('settings.countryNone')}),...Object.entries(C.COUNTRIES).map(([k,v])=>el('option',{value:k,textContent:v[lang()]||v.en})));$('country').value=country();
   const cs=C.currencies(country(),L.CURRENCIES);
   $('cur').replaceChildren(...cs.map(c=>el('option',{value:c,textContent:c})));$('cur').value=dcur();
@@ -450,9 +518,11 @@ function fillSettings(){
 /* ---------- Catégories personnalisées : renommer / supprimer (logique pure dans lib.js) ---------- */
 let catEdit=null;   // {name, value} pendant le renommage d'une catégorie
 const reservedNames=()=>[...L.EXP_CATS,...L.INC_CATS].map(c=>T('cat.'+c));
-async function commitCats(res){
-  const p=store.replaceAll({cfg:res.cfg,tx:res.txs});run(p);await p;   // une seule écriture : jamais d'état à moitié écrit
-  st.cfg=res.cfg;st.tx=res.txs}
+/* `compute({cfg,tx})` s'applique aux données ACTUELLES du stockage (lues dans la même transaction que l'écriture) :
+   un onglet périmé n'efface jamais ce qu'un autre onglet a écrit. */
+async function commitCats(compute){
+  const p=store.transform(cur=>{const res=compute(cur);return {cfg:res.cfg,tx:res.txs,res}});run(p);
+  const out=await p;st.cfg=out.cfg;st.tx=out.tx;return out.res}
 function afterCatChange(from,to){
   if(st.sel===from)st.sel=to;
   const cur=$('cat').value,rc=$('rcat').value;catEdit=null;
@@ -461,15 +531,13 @@ async function catRename(from){
   let name;
   try{name=L.checkCatName(st.cfg,catEdit.value,from,reservedNames())}catch(e){$('catErr').textContent=T('cats.err.'+e.message.slice(4));return}
   try{
-    const res=L.renameCustomCat(st.cfg,st.tx,from,name,reservedNames());
-    await commitCats(res);$('catErr').textContent='';afterCatChange(from,res.name);$('catStatus').textContent=T('cats.renamed',{name:res.name})
+    const res=await commitCats(cur=>L.renameCustomCat(cur.cfg,cur.tx,from,name,reservedNames()));$('catErr').textContent='';afterCatChange(from,res.name);$('catStatus').textContent=T('cats.renamed',{name:res.name})
   }catch(e){$('catErr').textContent=e.message.startsWith('cat-')?T('cats.err.'+e.message.slice(4)):T('cats.saveFail')}}
 async function catDelete(name){
   const u=L.catUsage(st.cfg,st.tx,name);
   if((u.tx||u.recurring)&&!confirm(T('cats.confirmDelete',{name,n:u.tx,r:u.recurring})))return;
   try{
-    const res=L.deleteCustomCat(st.cfg,st.tx,name);
-    await commitCats(res);$('catErr').textContent='';afterCatChange(name,'');
+    const res=await commitCats(cur=>L.deleteCustomCat(cur.cfg,cur.tx,name));$('catErr').textContent='';afterCatChange(name,'');
     $('catStatus').textContent=res.moved?T('cats.deletedMoved',{name,n:res.moved}):T('cats.deleted',{name})
   }catch(e){$('catErr').textContent=e.message.startsWith('cat-')?T('cats.err.'+e.message.slice(4)):T('cats.saveFail')}}
 function renderCats(force){
@@ -521,7 +589,7 @@ function fillAcc(){const opts=()=>accs().map(a=>el('option',{value:a.id,textCont
 function renderAccs(){
   const list=accs().map(a=>{
     const inp=el('input',{type:'number',step:'0.01',value:bal(a).toFixed(2),id:'sb-'+a.id,ariaLabel:T('acc.fixBalanceOf',{name:a.name})});
-    inp.onchange=()=>{const v=parseFloat(inp.value);if(isNaN(v))return;a.balance=v-flow(a);run(store.saveCfg(st.cfg));render()};
+    inp.onchange=function(){const v=parseFloat(this.value),a=accs().find(x=>x.id===this.id.slice(3));if(isNaN(v)||!a)return;a.balance=v-flow(a);run(store.saveCfg(st.cfg));render()};
     const del=el('button',{className:'ghost',textContent:T('acc.delete')});
     del.onclick=()=>{if(st.tx.some(t=>t.acc===a.id||t.to===a.id)){$('status').textContent=T('acc.inUse',{name:a.name});return}
       st.cfg.accounts=accs().filter(x=>x.id!==a.id);run(store.saveCfg(st.cfg));render()};
@@ -529,11 +597,18 @@ function renderAccs(){
       el('b',{textContent:a.name}),el('b',{className:'bal',textContent:fmtC(bal(a),a.cur)}),
       el('label',{},T('acc.fixBalance'),inp),
       el('label',{},T('acc.alertBelow'),(()=>{const al=el('input',{type:'number',min:0,step:'any',value:a.alertBelow||'',placeholder:T('acc.alertPh'),id:'ab-'+a.id});
-        al.onchange=()=>{const v=+al.value;if(v>0)a.alertBelow=v;else delete a.alertBelow;run(store.saveCfg(st.cfg));render()};return al})()),del)});
-  $('accs').replaceChildren(...(list.length?list:[el('div',{className:'empty',textContent:T('acc.empty')})]));
+        al.onchange=function(){const v=+this.value,a=accs().find(x=>x.id===this.id.slice(3));if(!a)return;if(v>0)a.alertBelow=v;else delete a.alertBelow;run(store.saveCfg(st.cfg));render()};return al})()),del)});
+  setKeepingFields($('accs'),list.length?list:[el('div',{className:'empty',textContent:T('acc.empty')})]);
   fillAcc();updTx();
 }
 const nm=id=>(accs().find(a=>a.id===id)||{name:T('tx.deletedAcc')}).name;
+/* Suppression d'une opération : barre « Annuler » pendant 8 secondes (pas de confirm()). */
+let delStack=[],delTimer=null;
+function showDelBar(){const b=$('delBar');b.hidden=!delStack.length;if(delStack.length)$('delMsg').textContent=T('tx.deleted')}
+function offerUndoDelete(t){delStack=[...delStack,t].slice(-5);showDelBar();clearTimeout(delTimer);delTimer=setTimeout(()=>{delStack=[];showDelBar()},8000)}
+$('delUndo').onclick=()=>{const t=delStack.pop();if(!t)return;
+  if(!st.tx.some(x=>x.id===t.id)){st.tx.push(t);run(store.put(t))}
+  clearTimeout(delTimer);if(delStack.length)delTimer=setTimeout(()=>{delStack=[];showDelBar()},8000);showDelBar();render()};
 function render(){
   renderAccs();renderRates();renderCats();renderRec();
   renderDashEarly();
@@ -546,22 +621,22 @@ function render(){
   $('tiles').replaceChildren(...[[T('tile.total'),fmt(L.totalBalance(st.cfg,st.tx))],[T('tile.income'),fmt(inc)],[T('tile.expenses'),fmt(exp)],[T('tile.net'),fmt(inc-exp)],[T('tile.budgetLeft'),totBud?fmt(totBud-exp):'—']]
     .map(([a,b])=>el('div',{className:'tile'},el('small',{textContent:a}),el('b',{textContent:b}))));
   const li=[...shown].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).map(t=>{
-    const del=el('button',{className:'ghost',textContent:T('tx.delete'),title:T('tx.deleteTitle')});
-    del.onclick=()=>{st.tx=st.tx.filter(x=>x.id!==t.id);run(store.del(t.id));render()};
+    const del=el('button',{className:'ghost',textContent:T('tx.delete'),title:T('tx.deleteTitle'),ariaLabel:T('tx.deleteAria',{cat:t.type==='trf'?T('tx.transferLine',{from:nm(t.acc),to:nm(t.to)}):catName(t.cat),date:dateStr(t.date),amount:fmtC(t.amount,curOf(t.acc))})});
+    del.onclick=()=>{st.tx=st.tx.filter(x=>x.id!==t.id);run(store.del(t.id),()=>{if(!st.tx.some(x=>x.id===t.id))st.tx.push(t);alertNear($('f'),T('err.saveTx'));render()});render();offerUndoDelete(t)};
     return el('li',{className:'tx'},
       el('div',{},el('b',{textContent:t.type==='trf'?T('tx.transferLine',{from:nm(t.acc),to:nm(t.to)}):catName(t.cat)},...(t.id.startsWith('r-')?[el('span',{className:'badge',textContent:'↻',title:T('rec.title')})]:[])),el('small',{textContent:dateStr(t.date)+(t.type!=='trf'&&t.acc?' · '+nm(t.acc):'')+(t.note?' · '+t.note:'')})),
       el('span',{className:'amt '+t.type,textContent:(t.type==='inc'?'+':t.type==='exp'?'−':'')+fmtC(t.amount,curOf(t.acc))+(t.type==='trf'&&t.amountTo!=null&&curOf(t.to)!==curOf(t.acc)?' → '+fmtC(t.amountTo,curOf(t.to)):'')}),del)});
   $('list').replaceChildren(...(li.length?li:[el('li',{className:'empty',textContent:T('tx.none')})]));
   // budgets
-  $('budgets').replaceChildren(...expCats().map(c=>{
-    const spent=sum(mt.filter(t=>t.type==='exp'&&t.cat===c)), b=+(st.cfg.budgets||{})[c]||0, p=b&&Number.isFinite(spent)?spent/b:0;
+  setKeepingFields($('budgets'),expCats().map(c=>{
+    const spent=sum(mt.filter(t=>t.type==='exp'&&t.cat===c)), b=+(st.cfg.budgets||{})[c]||0, bst=L.budgetState(Number.isFinite(spent)?spent:0,b), p=bst.pct;
     const inp=el('input',{type:'number',min:0,step:'any',value:b||'',placeholder:T('bud.ph'),id:'b-'+c,ariaLabel:T('bud.aria',{cat:catName(c)})});
-    inp.onchange=()=>{st.cfg.budgets={...st.cfg.budgets,[c]:+inp.value||0};run(store.saveCfg(st.cfg));render()};
-    const fill=el('div',{className:'fill'+(p>1?' bad':p>.8?' warn':'')});fill.style.width=Math.min(100,p*100)+'%';
+    inp.onchange=function(){st.cfg.budgets={...st.cfg.budgets,[c]:+this.value||0};run(store.saveCfg(st.cfg));render()};
+    const fill=el('div',{className:'fill'+(bst.kind==='over'?' bad':bst.kind==='warn'?' warn':'')});fill.style.width=Math.min(100,p*100)+'%';
     return el('div',{className:'brow'},
       el('div',{className:'top'},el('span',{textContent:catName(c)}),el('span',{textContent:fmt(spent)+(b?' / ':'')}),inp),
       el('div',{className:'track'},fill),
-      el('small',{style:'color:var(--muted)',textContent:b?(p>1?T('bud.over',{x:fmt(spent-b)}):T('bud.left',{x:fmt(b-spent)})):T('bud.none')}))}));
+      el('small',{style:'color:var(--muted)',textContent:b?(bst.kind==='over'?T('bud.over',{x:fmt(spent-b)}):T('bud.left',{x:fmt(b-spent)})):T('bud.none')}))}));
   renderDash();
   $('month').value=st.month;$('cur').value=dcur();$('bcur').textContent=T('bud.in',{cur:dcur()});
 }
@@ -578,7 +653,8 @@ $('akind').onchange=fillProv;
 $('cat').onchange=()=>{$('newCatWrap').hidden=$('cat').value!=='__new';if(!$('newCatWrap').hidden)$('newCat').focus()};
 $('af').onsubmit=e=>{e.preventDefault();const kind=$('akind').value,provider=$('aprov').value||provOther(kind)||'';
   const a={id:L.newId(),kind,provider,name:$('aname').value.trim()||provider,balance:+$('abal').value||0,cur:$('acur').value};
-  st.cfg.accounts=[...accs(),a];run(store.saveCfg(st.cfg));$('aname').value='';$('abal').value='';render()};
+  const prevAccs=accs();st.cfg.accounts=[...prevAccs,a];alertNear($('af'),'');
+  run(store.saveCfg(st.cfg),()=>{st.cfg.accounts=prevAccs;alertNear($('af'),T('err.saveTx'));render()});$('aname').value='';$('abal').value='';render()};
 $('f').onsubmit=e=>{e.preventDefault();
   const amount=Math.abs(+$('amount').value);if(!amount)return;
   if(!accs().length){$('status').textContent=T('tx.needAcc');return}
@@ -590,7 +666,8 @@ $('f').onsubmit=e=>{e.preventDefault();
     if(c1!==c2){const v=Math.abs(+$('toAmt').value)||conv(amount,c1,c2);
       if(!Number.isFinite(v)){$('status').textContent=T('rates.missing',{list:L.missingRates(st.cfg).join(', ')||c2});return}
       t.amountTo=v}}
-  st.tx.push(t);run(store.put(t));GNSStorage.persistence().then(refreshBanner);st.month=monthOf(t);$('amount').value='';$('note').value='';$('newCat').value='';$('toAmt').value='';toEdited=false;$('status').textContent='';fillCats(st.type==='exp'?cat:'');render()};
+  st.tx.push(t);alertNear($('f'),'');
+  run(store.put(t),()=>{st.tx=st.tx.filter(x=>x.id!==t.id);alertNear($('f'),T('err.saveTx'));render()});GNSStorage.persistence().then(refreshBanner);st.month=monthOf(t);$('amount').value='';$('note').value='';$('newCat').value='';$('toAmt').value='';toEdited=false;$('status').textContent='';fillCats(st.type==='exp'?cat:'');render()};
 $('month').onchange=()=>{if($('month').value){st.month=$('month').value;render()}};
 $('prev').onclick=()=>{st.month=shift(st.month,-1);render()};
 $('next').onclick=()=>{st.month=shift(st.month,1);render()};
@@ -602,12 +679,13 @@ function updateProfile(){
   const n=(st.cfg.profile||{}).name;$('hello').textContent=n?T('hello',{name:n}):'';
   if(document.activeElement!==$('pname'))$('pname').value=n||'';if(document.activeElement!==$('pbirth'))$('pbirth').value=(st.cfg.profile||{}).birth||''}
 $('pname').onchange=()=>{st.cfg.profile={...st.cfg.profile,name:$('pname').value.replace(/\s+/g,' ').trim().slice(0,60)};run(store.saveCfg(st.cfg));updateProfile()};
-$('pbirth').onchange=()=>{const v=$('pbirth').value;st.cfg.profile={...st.cfg.profile,birth:v&&v>='1900-01-01'&&v<=new Date().toISOString().slice(0,10)?v:''};run(store.saveCfg(st.cfg));updateProfile()};
+$('pbirth').onchange=()=>{const v=$('pbirth').value;st.cfg.profile={...st.cfg.profile,birth:v&&v>='1900-01-01'&&v<=todayIso()?v:''};run(store.saveCfg(st.cfg));updateProfile()};
 function refreshAll(){applyI18n();applyRecurring();renderSec();onbCheck();onbRefresh();updateProfile();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();showDState();$('status').textContent='';$('bstatus').textContent='';$('expStatus').textContent=''}
 $('csv').onclick=async()=>{
-  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
-  const rows=[T('csv.header'),...st.tx.filter(t=>monthOf(t)===st.month).map(t=>[t.date,T('csv.'+t.type),q(nm(t.acc)),curOf(t.acc),q(catName(t.cat)),t.amount,q(t.note||'')].join(','))];
-  try{await navigator.clipboard.writeText(rows.join('\n'));$('status').textContent=T('csv.done')}catch(e){$('status').textContent=T('csv.fail')}};
+  const sep=L.csvSep(st.cfg.csvSep);
+  const rows=[T('csv.header').split(','),...st.tx.filter(t=>monthOf(t)===st.month).map(t=>[t.date,T('csv.'+t.type),nm(t.acc),curOf(t.acc),catName(t.cat),t.amount,t.note||''])];
+  try{await navigator.clipboard.writeText(L.toCsv(rows,sep));$('status').textContent=T('csv.done')}catch(e){$('status').textContent=T('csv.fail')}};
+$('csvSep').onchange=()=>{st.cfg.csvSep=L.csvSep($('csvSep').value);run(store.saveCfg(st.cfg))};
 
 
 /* ---------- Tableau de bord : graphiques interactifs et exports ---------- */
@@ -675,10 +753,10 @@ function renderDash(){
     const g=ns('g',{tabindex:0,role:'button','aria-label':T('dash.trendInfo',{month:monthName(d.m),inc:fmt(d.i),exp:fmt(d.e)})});
     g.append(ns('rect',{x:x-slot/2,y:0,width:slot,height:150,fill:d.m===st.month?'var(--fill)':'transparent',rx:6,'class':'hit'}));
     [[d.i,'var(--good)',-bw-1],[d.e,'var(--bad)',1]].forEach(([v,c,o])=>{if(!Number.isFinite(v))return;const hgt=v/max*110;g.append(ns('rect',{x:x+o,y:130-hgt,width:bw,height:Math.max(hgt,v?2:0),rx:Math.min(4,bw/2),fill:c}))});
-    const tx=ns('text',{x,y:146,'text-anchor':'middle'});tx.textContent=new Date(d.m+'-01T12:00').toLocaleDateString(loc(),{month:'short'});g.append(tx);
+    if(n<12||k%2===0){const tx=ns('text',{x,y:148,'text-anchor':'middle'});tx.textContent=new Date(d.m+'-01T12:00').toLocaleDateString(loc(),{month:'short'});g.append(tx)}   // 12 mois : un libellé sur deux, pour rester lisible
     g.addEventListener('mouseenter',()=>info(d));g.addEventListener('focus',()=>info(d));
     g.addEventListener('click',()=>{st.month=d.m;render();info(d)});
-    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();st.month=d.m;render()}});
+    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();st.month=d.m;render();const g2=$('hist').querySelectorAll('g')[k];if(g2)g2.focus()}});
     hs.append(g)});
   const cur=data.find(d=>d.m===st.month);if(cur)info(cur);else $('histInfo').textContent=T('dash.trendHint');
   // plus grosses dépenses de la période (respecte la catégorie choisie)
@@ -699,13 +777,13 @@ function exportDetail(){
   const rows=st.tx.filter(t=>t.type==='exp'&&set.has(monthOf(t))).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
   if(!rows.length){expStatus(T('exp.none'));return}
   const csv=L.toCsv([T('exp.hdrDetail',{cur}).split(','),...rows.map(t=>{const v=conv(t.amount,curOf(t.acc),cur);
-    return [t.date,nm(t.acc),curOf(t.acc),catName(t.cat),t.amount,Number.isFinite(v)?Math.round(v*100)/100:'',t.note||'']})]);
+    return [t.date,nm(t.acc),curOf(t.acc),catName(t.cat),t.amount,Number.isFinite(v)?Math.round(v*100)/100:'',t.note||'']})],st.cfg.csvSep);
   const name='gns-budget-depenses-'+periodTag()+'.csv';
   download(name,'\ufeff'+csv,'text/csv;charset=utf-8');expStatus(T('exp.done',{name}))}
 function exportSummary(){
   const b=lastBreak;if(!b.rows.length){expStatus(T('exp.none'));return}
   const what=T(st.by==='acc'?'dash.byAcc':'dash.byCat'),cur=dcur();
-  const csv=L.toCsv([T('exp.hdrSummary',{what,cur}).split(','),...b.rows.map(r=>[keyName(r.key),r.amount,Math.round(r.pct*1000)/10]),[T('exp.totalRow'),b.total,100]]);
+  const csv=L.toCsv([T('exp.hdrSummary',{what,cur}).split(','),...b.rows.map(r=>[keyName(r.key),r.amount,Math.round(r.pct*1000)/10]),[T('exp.totalRow'),b.total,100]],st.cfg.csvSep);
   const name='gns-budget-resume-'+(st.by==='acc'?'comptes':'categories')+'-'+periodTag()+'.csv';
   download(name,'\ufeff'+csv,'text/csv;charset=utf-8');expStatus(T('exp.done',{name}))}
 $('expDetail').onclick=exportDetail;$('expSum').onclick=exportSummary;
@@ -714,7 +792,6 @@ $('expPdf').onclick=()=>{expStatus(T('exp.pdfHint'));window.print()};
 
 /* ---------- Première utilisation : nom, date de naissance, sources d'argent ---------- */
 let onbSrc=[];
-const todayIso=()=>new Date().toISOString().slice(0,10);
 function onbFill(){
   const keep={l:$('olang').value,c:$('ocountry').value,k:$('okind').value,cu:$('ocur').value};
   $('olang').replaceChildren(...L.LANGS.map(c=>el('option',{value:c,textContent:I.NAMES[c]})));$('olang').value=lang();
@@ -736,7 +813,7 @@ function onbRender(){
     ...(Object.keys(tot).length>1&&!conv2.missing?[el('small',{textContent:' · '+T('onb.totalConv',{x:fmt(conv2.total)})})]:[]));
   $('onbDone').disabled=!onbSrc.length}
 function onbRefresh(){if(!$('onb').hidden){onbFill();onbRender()}}
-function updateInert(){const block=!$('lock').hidden||!$('onb').hidden;document.body.classList.toggle('locked',block);document.querySelector('.wrap').inert=block}
+function updateInert(){const block=!$('lock').hidden||!$('onb').hidden;document.body.classList.toggle('locked',block);const w=document.querySelector('.wrap');w.inert=block;if(block)w.setAttribute('aria-hidden','true');else w.removeAttribute('aria-hidden')}
 function onbCheck(){
   const need=!st.cfg.onboarded,wasHidden=$('onb').hidden;
   $('onb').hidden=!need;updateInert();
@@ -768,9 +845,18 @@ $('onbDone').onclick=onbFinish;$('onbSkip').onclick=onbFinish;
 
 
 /* ---------- Opérations récurrentes ---------- */
-function applyRecurring(){
-  const r=L.dueTransactions(st.cfg,st.tx,todayIso());if(!r.changed)return 0;
+/* Une règle qui a plus de L.AUTO_MAX échéances manquées ne crée rien toute seule : bandeau de confirmation. */
+function applyRecurring(confirm){
+  const r=L.dueTransactions(st.cfg,st.tx,todayIso(),{confirm});showRecPending(r.pending);
+  if(!r.changed)return 0;
   st.cfg.recurring=r.recurring;r.tx.forEach(t=>{st.tx.push(t);run(store.put(t))});run(store.saveCfg(st.cfg));return r.tx.length}
+function showRecPending(list){
+  document.querySelectorAll('[data-recpend]').forEach(n=>n.remove());
+  for(const p of list||[]){
+    const ok=el('button',{className:'primary',textContent:T('rec.pending.create',{n:p.count})}),skip=el('button',{textContent:T('rec.pending.skip')});
+    ok.onclick=()=>{applyRecurring([p.id]);render()};
+    skip.onclick=()=>{st.cfg=L.skipDue(st.cfg,p.id,todayIso());run(store.saveCfg(st.cfg));showRecPending(L.dueTransactions(st.cfg,st.tx,todayIso()).pending);render()};
+    const n=notice('recpend-'+p.id,el('p',{textContent:T('rec.pending.msg',{name:p.rule.note||catName(p.rule.cat),n:p.count,from:dateStr(p.first),to:dateStr(p.last)})}),el('div',{className:'bar'},ok,skip));n.dataset.recpend='1'}}
 function fillRec(){
   const keep=$('rcat').value,ka=$('racc').value;
   document.querySelectorAll('#rtype option').forEach(o=>{o.textContent=T('tx.'+o.value)});
@@ -813,7 +899,7 @@ $('smsGo').onclick=()=>{
 /* ---------- Verrouillage par code ---------- */
 let pinRec=null,lockFails=0,lockUntil=0,hiddenAt=0;
 const PIN_RE=/^\d{4,8}$/;
-function lockNow(){if(!pinRec)return;$('lock').hidden=false;$('lpin').value='';$('lockErr').textContent='';updateInert();setTimeout(()=>$('lpin').focus(),0)}
+function lockNow(){if(!pinRec)return;$('lock').hidden=false;$('lpin').value='';$('forgotBox').hidden=true;$('lockForgot').hidden=false;const w=Math.ceil((lockUntil-Date.now())/1000);$('lockErr').textContent=w>0?T('lock.wait',{s:w}):'';updateInert();setTimeout(()=>$('lpin').focus(),0)}
 function renderSec(){
   $('pin1W').hidden=!pinRec;$('pinOff').hidden=!pinRec;
   $('pinSet').textContent=T(pinRec?'sec.change':'sec.enable');
@@ -821,11 +907,20 @@ function renderSec(){
 $('lockF').onsubmit=async e=>{e.preventDefault();
   const wait=Math.ceil((lockUntil-Date.now())/1000);
   if(wait>0){$('lockErr').textContent=T('lock.wait',{s:wait});return}
-  if(await GNSCrypto.verifyPin($('lpin').value,pinRec)){lockFails=0;$('lock').hidden=true;$('lpin').value='';updateInert()}
-  else{lockFails++;if(lockFails>=5)lockUntil=Date.now()+Math.min(300,30*2**(lockFails-5))*1000;$('lockErr').textContent=T('sec.wrong');$('lpin').value='';$('lpin').focus()}};
-$('lockForgot').onclick=async()=>{
-  if(!confirm(T('lock.forgotConfirm')))return;
-  await store.replaceAll({cfg:L.defaultCfg(),tx:[]});await store.setMeta('pin',null);await store.setMeta('undo',null);
+  if(await GNSCrypto.verifyPin($('lpin').value,pinRec)){lockFails=0;lockUntil=0;await saveLockState();$('lock').hidden=true;$('lpin').value='';updateInert()}
+  else{lockFails++;if(lockFails>=5)lockUntil=Date.now()+Math.min(300,30*2**(lockFails-5))*1000;await saveLockState();$('lockErr').textContent=T('sec.wrong');$('lpin').value='';$('lpin').focus()}};
+/* Compteur d'échecs conservé sur l'appareil : recharger la page ne le remet pas à zéro. */
+const saveLockState=async()=>{try{await store.setMeta('lockstate',lockFails||lockUntil?{fails:lockFails,until:lockUntil}:null)}catch(e){}};
+async function loadLockState(){
+  try{const s=await store.getMeta('lockstate');
+    if(s&&Number.isFinite(s.fails)&&s.fails>0){lockFails=Math.min(99,s.fails|0);lockUntil=Number.isFinite(s.until)?Math.min(s.until,Date.now()+300000):0}}catch(e){}}
+/* « Code oublié » : on n'efface qu'après avoir tapé le mot de confirmation (un simple clic accidentel ne suffit pas). */
+$('lockForgot').onclick=()=>{$('forgotBox').hidden=false;$('lockForgot').hidden=true;$('forgotErr').textContent='';$('forgotWord').value='';$('forgotWord').focus()};
+$('forgotNo').onclick=()=>{$('forgotBox').hidden=true;$('lockForgot').hidden=false;$('lpin').focus()};
+$('forgotGo').onclick=async()=>{
+  if($('forgotWord').value.trim().toLowerCase()!==T('lock.eraseWord').toLowerCase()){$('forgotErr').textContent=T('lock.forgotBadWord',{word:T('lock.eraseWord')});$('forgotWord').focus();return}
+  await store.replaceAll({cfg:L.defaultCfg(),tx:[]});await store.setMeta('pin',null);await store.setMeta('undo',null);await store.setMeta('lockstate',null);
+  lockFails=0;lockUntil=0;$('forgotBox').hidden=true;$('lockForgot').hidden=false;$('forgotWord').value='';
   pinRec=null;undoSnap=null;st.cfg=L.defaultCfg();st.tx=[];$('lock').hidden=true;
   $('onb1').hidden=false;$('onb2').hidden=true;onbCheck();refreshAll();renderSec()};
 $('pinF').onsubmit=async e=>{e.preventDefault();
@@ -842,7 +937,16 @@ $('pinOff').onclick=async()=>{
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='hidden'){hiddenAt=Date.now();return}
   if(pinRec&&hiddenAt&&Date.now()-hiddenAt>60000)lockNow();
-  hiddenAt=0;if(applyRecurring())render()});
+  hiddenAt=0;const rolled=refreshDay();if(applyRecurring()||rolled)render()});
+/* Le jour a changé pendant que l'application était en arrière-plan : date du formulaire et mois affiché suivent. */
+let curDay=todayIso();
+function refreshDay(){
+  const now=todayIso();if(now===curDay)return false;
+  const old=curDay;curDay=now;
+  if(!$('date').value||$('date').value===old)$('date').value=now;
+  if(st.month===old.slice(0,7))st.month=now.slice(0,7);
+  if($('rstart').value===old)$('rstart').value=now;
+  return true}
 
 /* ---------- Sauvegarde : fichier, chiffrement, Google Drive ---------- */
 const CFG=window.GNS_CONFIG||{};
@@ -851,22 +955,43 @@ const bs=m=>{$('bstatus').textContent=m};
 const dstate=(k,v)=>{dst=[k,v];showDState()};
 const showDState=()=>{$('dstate').textContent=T(dst[0],dst[1])};
 const ERR={'need-pass':'err.needPass','bad-passphrase':'err.badPass','schema-too-new':'err.tooNew','invalid':'err.invalid','unauthorized':'err.unauthorized','gsi':'err.gsi',
-  'popup_closed':'err.popup','popup_failed_to_open':'err.popup','access_denied':'err.denied','drive-403':'err.drive403'};
+  'pass-mismatch':'err.passMismatch','enc-missing':'err.encMissing','verify-failed':'err.verify','popup_closed':'err.popup','popup_failed_to_open':'err.popup','access_denied':'err.denied','drive-403':'err.drive403'};
 const errMsg=e=>ERR[e.message]?T(ERR[e.message]):T('err.generic',{m:e.message});
 
+/* Les sauvegardes sont-elles chiffrées ? (drapeau dans meta ; la phrase secrète, elle, n'est jamais enregistrée) */
+let encBackups=false,readWasEnc=false;
+function setEnc(v){encBackups=v;run(store.setMeta('encBackups',v));showEnc()}
+function showEnc(){
+  $('pass2W').hidden=!$('pass').value;
+  const need=encBackups&&!$('pass').value;
+  $('encHint').hidden=!need;$('encHint').textContent=need?T('bk.encOnHint'):'';
+  $('encOffW').hidden=!encBackups}
+$('pass').oninput=showEnc;
+$('encOff').onclick=()=>{setEnc(false);bs(T('bk.encOffDone'))};
+/* Texte de la sauvegarde. Chiffrée : phrase confirmée, puis relue (déchiffrée) avant tout envoi.
+   Si les sauvegardes sont habituellement chiffrées et que la phrase est vide, on refuse d'écrire en clair. */
 async function backupText(){
   const text=JSON.stringify(L.makeBackup(st.cfg,st.tx),null,1),ph=$('pass').value;
-  return ph?JSON.stringify(await GNSCrypto.encrypt(text,ph)):text}
-async function readBackup(text){
+  if(!ph){if(encBackups)throw new Error('enc-missing');return text}
+  if($('pass2').value!==ph)throw new Error('pass-mismatch');
+  const out=JSON.stringify(await GNSCrypto.encrypt(text,ph));
+  let back;try{back=await GNSCrypto.decrypt(JSON.parse(out),ph)}catch(e){throw new Error('verify-failed')}
+  if(back!==text)throw new Error('verify-failed');
+  if(!encBackups)setEnc(true);
+  return out}
+async function readBackup(text,ph){
   let o;try{o=JSON.parse(text)}catch(e){throw new Error('invalid')}
-  if(GNSCrypto.isEncrypted(o)){const ph=$('pass').value;if(!ph)throw new Error('need-pass');text=await GNSCrypto.decrypt(o,ph)}
+  readWasEnc=false;
+  if(GNSCrypto.isEncrypted(o)){if(ph==null)ph=$('pass').value;if(!ph)throw new Error('need-pass');text=await GNSCrypto.decrypt(o,ph);readWasEnc=true}
   return L.parseBackup(text)}
 
 function showUndo(){$('undo').hidden=!undoSnap;if(undoSnap)$('undo').textContent=T('undo.label',{date:dateStr(undoSnap.at)})}
 async function applyRestore(d,label){
-  const snap={at:new Date().toISOString(),cfg:st.cfg,tx:st.tx};
+  const fresh=await store.read();   // l'annulation reprend l'état réel du stockage, pas celui d'un onglet périmé
+  const snap={at:new Date().toISOString(),cfg:fresh.cfg,tx:fresh.tx};
   await store.replaceAll(d);
-  st.cfg=d.cfg;st.tx=d.tx;undoSnap=snap;run(store.setMeta('undo',snap));showUndo();
+  if(d.dropped&&d.dropped.length){await store.setMeta('dropped',d.dropped);showDropped(d.dropped)}
+  st.cfg=d.cfg;st.tx=d.tx;undoSnap=snap;run(store.setMeta('undo',snap));showUndo();if(readWasEnc&&!encBackups)setEnc(true);
   bs(T('bk.restoredMsg',{label,n:d.tx.length,a:d.cfg.accounts.length}));refreshAll();bs(T('bk.restoredMsg',{label,n:d.tx.length,a:d.cfg.accounts.length}))}
 $('undo').onclick=async()=>{
   if(!undoSnap)return;
@@ -876,15 +1001,32 @@ $('undo').onclick=async()=>{
 $('bak').onclick=async()=>{
   try{
     const blob=new Blob([await backupText()],{type:'application/json'});
-    const a=el('a',{href:URL.createObjectURL(blob),download:'gns-budget-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json'});
+    const a=el('a',{href:URL.createObjectURL(blob),download:'gns-budget-sauvegarde-'+todayIso()+'.json'});
     document.body.append(a);a.click();a.remove();
     run(store.setMeta('lastBackup',new Date().toISOString()).then(refreshBanner));
     bs($('pass').value?T('bk.doneEnc'):T('bk.done'))
   }catch(e){bs(errMsg(e))}};
 $('rst').onclick=()=>$('rstf').click();
+let onbPending=null;   // texte d'une sauvegarde chiffrée choisie dans l'assistant, en attente de la phrase secrète
+const onbOpen=()=>!$('onb').hidden;
+function onbRestoreErr(e){
+  const enc=e.message==='need-pass'||e.message==='bad-passphrase';
+  if(!enc){onbPending=null;$('onbRestoreBox').hidden=true;$('onbRErr').textContent='';$('onbErr1').textContent=errMsg(e);return}   // erreur visible dans l'assistant (role=alert)
+  $('onbRestoreBox').hidden=false;$('onbRErr').textContent=errMsg(e);$('onbPass').focus()}
+async function onbTryRestore(){
+  try{await applyRestore(await readBackup(onbPending,$('onbPass').value),T('bk.restored'));onbPending=null;$('onbPass').value='';$('onbRErr').textContent='';$('onbRestoreBox').hidden=true}
+  catch(e){onbRestoreErr(e)}}
+$('onbRestoreBox').onsubmit=e=>{e.preventDefault();if(onbPending)onbTryRestore()};
 $('rstf').onchange=async()=>{
   const f=$('rstf').files[0];$('rstf').value='';if(!f)return;
-  try{await applyRestore(await readBackup(await f.text()),T('bk.restored'))}catch(e){bs(errMsg(e))}};
+  const text=await f.text();
+  if(onbOpen()){   // assistant de première utilisation : champ de phrase secrète et erreur visibles dans le dialogue
+    onbPending=text;$('onbPass').value='';$('onbRErr').textContent='';
+    try{JSON.parse(text)}catch(e){onbPending=null;onbRestoreErr(new Error('invalid'));return}
+    try{if(!GNSCrypto.isEncrypted(JSON.parse(text))){await applyRestore(await readBackup(text,''),T('bk.restored'));onbPending=null;$('onbRestoreBox').hidden=true;return}}
+    catch(e){onbPending=null;onbRestoreErr(e);return}
+    $('onbRestoreBox').hidden=false;$('onbRErr').textContent=T('err.needPass');$('onbPass').focus();return}
+  try{await applyRestore(await readBackup(text),T('bk.restored'))}catch(e){bs(errMsg(e))}};
 
 /* Google Drive : connexion à la demande (le script Google n'est chargé qu'au premier clic). */
 if(CFG.googleClientId)$('drive').hidden=false;
@@ -910,6 +1052,7 @@ const ensureToken=async()=>{if(!tokenOk())await connect()};
 async function driveSave(auto){
   if(!st.cfg.accounts.length&&!st.tx.length){bs(T('dr.empty'));return}
   try{
+    if(!$('pass').value&&encBackups)throw new Error('enc-missing');   // jamais d'envoi en clair si les sauvegardes sont chiffrées
     if(!auto)await ensureToken();
     if(!auto&&!driveReady&&!overwriteOK){
       const f=await drv.find();
@@ -922,7 +1065,8 @@ async function driveSave(auto){
     if(!auto)bs($('pass').value?T('dr.sentEnc'):T('dr.sent'));
   }catch(e){
     if(e.message==='unauthorized'){token=null;$('dout').hidden=true;dstate('dr.expired')}
-    if(!auto||e.message!=='unauthorized')bs(errMsg(e))}}
+    if(auto&&e.message==='enc-missing')dstate('dr.pausedEnc');
+    else if(!auto||e.message!=='unauthorized')bs(errMsg(e))}}
 function scheduleDrive(){
   if(!driveReady||!tokenOk())return;
   clearTimeout(driveTimer);driveTimer=setTimeout(()=>driveSave(true),CFG.autoDelayMs!=null?CFG.autoDelayMs:20000)}
@@ -945,17 +1089,30 @@ async function refreshBanner(){
   if(store.mode!=='memory')t.push(p===true?T('banner.protected'):T('banner.unprotected'));
   t.push(last?T('banner.last',{date:dateStr(last)}):T('banner.none'));
   $('local').textContent=t.join(' ')}
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* ---------- Service worker : « Mise à jour disponible — Recharger » ---------- */
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  let swReg=null,reloading=false;
+  const offerUpdate=()=>{$('upd').hidden=false};
+  navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='gns-update')offerUpdate()});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloading)location.reload()});
+  $('updGo').onclick=()=>{reloading=true;const w=swReg&&swReg.waiting;if(w)w.postMessage({type:'SKIP_WAITING'});else location.reload()};
+  navigator.serviceWorker.register('sw.js').then(r=>{swReg=r;
+    if(r.waiting&&navigator.serviceWorker.controller)offerUpdate();
+    r.addEventListener('updatefound',()=>{const n=r.installing;
+      if(n)n.addEventListener('statechange',()=>{if(n.state==='installed'&&navigator.serviceWorker.controller)offerUpdate()})})}).catch(()=>{})}
 (async()=>{
-  $('date').value=new Date().toISOString().slice(0,10);
+  $('date').value=todayIso();curDay=todayIso();
   applyI18n();fillSettings();fillProv();fillCats();showDState();render();
   store=await GNSStorage.open();
   try{pinRec=await store.getMeta('pin')||null}catch(e){pinRec=null}
-  if(pinRec)lockNow();
+  if(pinRec){await loadLockState();lockNow()}
   try{const d=await store.load();st.cfg=d.cfg;st.tx=d.tx}
   catch(e){console.error(e);store=GNSStorage.memory();
     $('status').textContent=e.message==='schema-too-new'?T('err.dataNewer'):T('err.load')}
+  try{encBackups=!!(await store.getMeta('encBackups'));showEnc()}catch(e){}
   try{const u=await store.getMeta('undo');if(u&&u.cfg){undoSnap=u;showUndo()}}catch(e){}
+  try{showDropped(await store.getMeta('dropped'))}catch(e){}
+  store.onChange(()=>resync().catch(console.error));   // un autre onglet a écrit : on relit
   applyRecurring();
   applyI18n();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();onbCheck();renderSec();
 })();
