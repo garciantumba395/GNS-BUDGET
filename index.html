@@ -492,6 +492,7 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 <script src="catalog.js"></script>
 <script src="i18n.js"></script>
 <script src="report.js"></script>
+<script src="pdf.js"></script>
 <script src="storage.js"></script>
 <script src="crypto.js"></script>
 <script src="drive.js"></script>
@@ -880,7 +881,27 @@ function exportSummary(){
 $('expDetail').onclick=exportDetail;$('expSum').onclick=exportSummary;
 /* Documents PDF : le document est composé à part (report.js), imprimé seul, puis retiré. L'utilisateur choisit « Enregistrer au format PDF ». */
 const reportCtx=()=>({L,st,T,fmtC,loc:loc(),catName,nm,curOf,monthLong,monthName,dateStr,periodMonths,dcur,now:new Date()});
+/* Logo en JPEG (fond blanc) pour l'incorporer au PDF : le format se glisse tel quel dans le fichier. */
+async function logoJpeg(){
+  try{
+    const img=new Image();img.src='logo-mark.png';await img.decode();
+    const n=96,cv=document.createElement('canvas');cv.width=cv.height=n;const g=cv.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,n,n);g.drawImage(img,0,0,n,n);
+    const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',.92));
+    return b?{jpeg:new Uint8Array(await b.arrayBuffer()),w:n,h:n}:null;
+  }catch(e){return null}
+}
+const isApk=()=>window.GNSNative&&window.GNSNative.isNative(window);
+/* APK : pas d'impression en WebView. Le PDF est dessiné par pdf.js, puis partagé comme les autres exports. */
+async function shareReportPdf(kind){
+  const m=GNSReport.model(kind,reportCtx());
+  const bytes=GNSPdf.render(m,{logo:await logoJpeg()});
+  const name=m.file+'.pdf',url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();
+  expStatus(T('exp.done',{name}));
+}
 async function printReport(kind){
+  if(isApk())return shareReportPdf(kind).catch(e=>expStatus(T('exp.pdfFail',{err:String(e&&e.message||e)})));
   const c=reportCtx(),host=$('report'),prevTitle=document.title;
   host.replaceChildren(GNSReport.build(kind,c));
   const css=document.createElement('style');css.id='repPage';css.textContent=GNSReport.pageCss(kind,c);document.head.append(css);

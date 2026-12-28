@@ -79,11 +79,11 @@ test('navigateur (sans Capacitor) : Drive et PDF restent visibles, aucun pont', 
   await p.context().close();
 });
 
-test('APK simulé : Drive et PDF masqués, service worker non enregistré', async () => {
+test('APK simulé : Drive masqué, boutons PDF visibles, service worker non enregistré', async () => {
   const p = await open(true);
   assert.equal(await p.evaluate(() => document.getElementById('drive').hidden), true);
   assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('drive')).display), 'none');
-  assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('expPdf')).display), 'none');
+  for (const id of ['expPdf', 'expPdfOps', 'expPdfSum']) assert.notEqual(await p.evaluate(i => getComputedStyle(document.getElementById(i)).display, id), 'none', id);
   assert.equal(await p.evaluate(() => window.__swReg), 0);
   assert.equal(await p.evaluate(() => new Promise(r => setTimeout(() => r(window.__swReg), 300))), 0);
   assert.deepEqual(p.errors, []);
@@ -125,5 +125,43 @@ test('APK simulé : une erreur du pont est affichée, pas avalée ; l’annulati
   assert.doesNotMatch(await p.innerText('#bstatus'), /Export impossible/);
   await p.evaluate(() => { Capacitor.Plugins.Filesystem.writeFile = async () => { throw new Error('disque plein'); }; document.getElementById('bak').click(); });
   await p.waitForFunction(() => /Export impossible : disque plein/.test(document.getElementById('bstatus').textContent));
+  await p.context().close();
+});
+
+test('APK simulé : les rapports PDF sont dessinés puis partagés (vrai PDF, accents, logo), sans window.print', async () => {
+  const p = await open(true);
+  await p.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+  await p.selectOption('#acur', 'USD'); await p.fill('#aname', 'Caisse café'); await p.fill('#abal', '100'); await p.click('#af button');
+  await p.evaluate(() => window.gnsIdle());
+  await p.click('#tExp'); await p.fill('#amount', '5'); await p.fill('#note', 'Déjeuner équipe'); await p.click('#f button.primary');
+  await p.evaluate(() => window.gnsIdle());
+  const want = { expPdf: ['Rapport-financier', 'Rapport financier'], expPdfOps: ['Releve-des-operations', 'Relevé des opérations'], expPdfSum: ['Depenses-par-categorie', 'Dépenses par catégorie'] };
+  for (const [id, [slug, title]] of Object.entries(want)) {
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.evaluate(i => document.getElementById(i).click(), id);
+    await p.waitForFunction(() => window.__calls.length >= 2);
+    const calls = await p.evaluate(() => window.__calls);
+    assert.equal(calls[0][0], 'write'); assert.equal(calls[0][1].directory, 'CACHE');
+    assert.match(calls[0][1].path, new RegExp('^GNS-Budget-' + slug + '-\\d{4}-\\d{2}\\.pdf$'));
+    const pdf = Buffer.from(calls[0][1].data, 'base64');
+    assert.equal(pdf.subarray(0, 5).toString('latin1'), '%PDF-');
+    assert.match(pdf.subarray(pdf.length - 8).toString('latin1'), /%%EOF\s*$/);
+    const s = pdf.toString('latin1');
+    assert.ok(s.includes('/DCTDecode'), 'logo incorporé');
+    assert.ok(s.includes('(GNS Budget)'));
+    assert.ok(s.includes(Buffer.from(title, 'latin1').toString('latin1')), title);   // accents en WinAnsi = octets latin1
+    assert.ok(/\(Page 1 \/ \d+\)/.test(s), "pied de page");
+    assert.equal(calls[1][0], 'share');
+  }
+  assert.equal(await p.evaluate(() => window.__printed), 0, 'pas d’impression dans l’APK');
+  assert.deepEqual(p.errors, []);
+  await p.context().close();
+});
+
+test('navigateur : le bouton PDF imprime toujours (pas de pdf.js)', async () => {
+  const p = await open(false);
+  await p.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+  await p.click('#expPdf');
+  await p.waitForFunction(() => window.__printed === 1);
   await p.context().close();
 });
