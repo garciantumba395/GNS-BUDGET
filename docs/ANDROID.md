@@ -16,7 +16,7 @@ Android 8.0 (API 26) ou plus récent est requis.
 
 - **Google Drive est absent de l'APK.** Google refuse la connexion OAuth dans une WebView ; la section Drive est donc masquée (détection de `Capacitor.isNativePlatform()` dans `native.js`). Utilisez la **sauvegarde par fichier** (chiffrée avec une phrase secrète si vous le souhaitez) : elle ouvre la feuille de partage d'Android, d'où vous pouvez l'enregistrer dans Fichiers, l'envoyer par WhatsApp/e-mail, etc. La version web (navigateur) garde Drive.
 - **Export CSV / sauvegarde** : même mécanisme (fichier écrit dans le cache de l'application puis partage).
-- **Rapport PDF masqué** : `window.print()` n'existe pas dans la WebView ; utilisez les exports CSV.
+- **Rapports PDF** : `window.print()` n'existe pas dans la WebView, donc l'APK dessine le PDF lui-même (`pdf.js`, sans dépendance, à partir du même contenu que l'impression du navigateur : `report.js`) puis l'ouvre dans la feuille de partage Android (enregistrer dans Fichiers/Drive, envoyer par WhatsApp ou e-mail). Testé : structure du fichier, accents, pagination, lecture par poppler. **Non testé sur téléphone** : rendu dans les lecteurs PDF d'Android.
 - **Restauration** : « Restaurer un fichier » ouvre le sélecteur de fichiers d'Android.
 - **Aucune permission Android** n'est demandée, en particulier pas `INTERNET` : l'application ne communique avec aucun serveur. Les polices Google ne sont donc pas chargées (polices système de remplacement).
 - **Pas de sauvegarde automatique Android** (`allowBackup=false` + règles d'extraction vides) : vos données financières ne partent vers aucun cloud sans votre décision. Conséquence : **désinstaller l'application efface les données** ; faites une sauvegarde par fichier avant.

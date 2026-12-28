@@ -3,7 +3,7 @@
    - masque la sauvegarde Google Drive (Google bloque la connexion OAuth dans une WebView) ;
    - remplace le téléchargement « <a download> + blob » (inopérant en WebView) par : écriture dans le cache de
      l'application (@capacitor/filesystem) puis feuille de partage Android (@capacitor/share) ;
-   - masque le bouton « Rapport (PDF) » (window.print() n'existe pas en WebView) ;
+   - les rapports PDF ne passent pas par window.print() (absent en WebView) : pdf.js les dessine, puis ils sont partagés ;
    - désactive le service worker (les fichiers sont déjà embarqués dans l'APK, une mise à jour de l'APK les remplace). */
 (function (root) {
   'use strict';
@@ -45,12 +45,7 @@
     const drive = d.getElementById('drive');
     if (drive) drive.hidden = true;
 
-    // 2. PDF : window.print() ne fait rien en WebView.
-    const css = d.createElement('style');
-    css.textContent = '#expPdf,#expPdfOps,#expPdfSum{display:none!important}';
-    d.head.appendChild(css);
-
-    // 3. Téléchargements : on retient les blobs créés, puis on intercepte le clic sur <a download>.
+    // 2. Téléchargements : on retient les blobs créés, puis on intercepte le clic sur <a download>.
     const blobs = new Map();
     const create = w.URL.createObjectURL.bind(w.URL);
     const revoke = w.URL.revokeObjectURL.bind(w.URL);
@@ -73,7 +68,7 @@
       return origClick.apply(this, arguments);
     };
 
-    // 4. Service worker : inutile (et source de cache périmé) dans l'APK. On retire aussi un éventuel ancien.
+    // 3. Service worker : inutile (et source de cache périmé) dans l'APK. On retire aussi un éventuel ancien.
     if (w.navigator && w.navigator.serviceWorker) {
       try {
         w.navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
@@ -84,6 +79,7 @@
   }
 
   const api = { isNative, safeName, install };
+  if (root) root.GNSNative = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root && root.document) install(root);
 })(typeof window !== 'undefined' ? window : null);
