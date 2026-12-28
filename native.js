@@ -47,7 +47,7 @@
 
     // 2. PDF : window.print() ne fait rien en WebView.
     const css = d.createElement('style');
-    css.textContent = '#expPdf{display:none!important}';
+    css.textContent = '#expPdf,#expPdfOps,#expPdfSum{display:none!important}';
     d.head.appendChild(css);
 
     // 3. Téléchargements : on retient les blobs créés, puis on intercepte le clic sur <a download>.

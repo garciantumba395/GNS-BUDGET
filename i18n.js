@@ -5,6 +5,15 @@
   'use strict';
 
   const fr = {
+    'nav.sections': 'Sections', 'nav.home': 'Accueil', 'nav.ops': 'Opérations', 'nav.accounts': 'Comptes', 'nav.budgets': 'Budgets', 'nav.settings': 'Réglages', 'nav.addTx': 'Nouvelle opération',
+    'rep.tagline': 'Suivi de budget personnel', 'rep.full': 'Rapport financier', 'rep.ops': 'Relevé des opérations', 'rep.cat': 'Dépenses par catégorie', 'rep.acc': 'Dépenses par compte',
+    'rep.catPdf': 'Dépenses par catégorie (PDF)', 'rep.accPdf': 'Dépenses par compte (PDF)', 'exp.pdfOps': 'Relevé des opérations (PDF)',
+    'rep.period': 'Période', 'rep.cur': "Devise d'affichage", 'rep.owner': 'Titulaire', 'rep.count': 'Opérations', 'rep.made': 'Établi le {date}',
+    'rep.s.summary': 'Synthèse de la période', 'rep.s.accounts': 'Comptes et soldes', 'rep.s.trend': 'Évolution mensuelle', 'rep.s.alerts': 'Alertes', 'rep.s.top': 'Plus grosses dépenses', 'rep.s.list': 'Liste des opérations', 'rep.s.totals': 'Totaux par devise',
+    'rep.inc': 'Revenus', 'rep.exp': 'Dépenses', 'rep.net': 'Solde net', 'rep.account': 'Compte', 'rep.type': 'Type', 'rep.curr': 'Devise', 'rep.bal': 'Solde', 'rep.equiv': 'Équivalent en {cur}', 'rep.totalRow': 'Total',
+    'rep.category': 'Catégorie', 'rep.amount': 'Montant', 'rep.share': 'Part', 'rep.budget': 'Budget', 'rep.gap': 'Reste', 'rep.month': 'Mois', 'rep.date': 'Date', 'rep.kind': 'Type', 'rep.note': 'Note',
+    'rep.noExp': 'Aucune dépense sur la période.', 'rep.noTx': 'Aucune opération sur la période.', 'rep.noAcc': 'Aucun compte enregistré.', 'rep.page': 'Page',
+    'rep.missing': 'Certains montants ne sont pas convertis : un taux de change manque (Réglages, taux de change).',
     'nav.prev': 'Mois précédent', 'nav.next': 'Mois suivant', 'nav.month': 'Mois affiché',
     'settings.title': 'Réglages', 'settings.lang': 'Langue', 'settings.country': 'Pays', 'settings.countryNone': 'Choisir…',
     'settings.cur': 'Devise d\'affichage des totaux', 'settings.rates': 'Taux de change',
@@ -87,7 +96,7 @@
     'dash.trendHint': 'Survolez ou touchez une barre pour le détail du mois.', 'dash.top': 'Plus grosses dépenses',
     'dash.filter': 'Filtre : {cat}', 'dash.reset': 'Tout afficher', 'dash.pick': 'Afficher le détail : {name}',
     'exp.title': 'Exporter mes dépenses', 'exp.hint': 'Période affichée : {from} → {to}. Les fichiers CSV s\'ouvrent dans Excel, Google Sheets ou Numbers.',
-    'exp.detail': 'Détail (CSV)', 'exp.summary': 'Résumé (CSV)', 'exp.pdf': 'Rapport (PDF)',
+    'exp.detail': 'Détail (CSV)', 'exp.summary': 'Résumé (CSV)', 'exp.pdf': 'Rapport financier (PDF)',
     'exp.hdrDetail': 'date,compte,devise,categorie,montant,montant_{cur},note', 'exp.hdrSummary': '{what},montant_{cur},part_pourcent', 'exp.totalRow': 'TOTAL',
     'exp.done': 'Fichier téléchargé : {name}', 'exp.none': 'Aucune dépense à exporter sur cette période.',
     'exp.pdfHint': 'Dans la fenêtre d\'impression, choisissez « Enregistrer au format PDF ».',
@@ -138,6 +147,15 @@
   };
 
   const en = {
+    'nav.sections': 'Sections', 'nav.home': 'Home', 'nav.ops': 'Transactions', 'nav.accounts': 'Accounts', 'nav.budgets': 'Budgets', 'nav.settings': 'Settings', 'nav.addTx': 'New transaction',
+    'rep.tagline': 'Personal budget tracker', 'rep.full': 'Financial report', 'rep.ops': 'Transaction statement', 'rep.cat': 'Spending by category', 'rep.acc': 'Spending by account',
+    'rep.catPdf': 'Spending by category (PDF)', 'rep.accPdf': 'Spending by account (PDF)', 'exp.pdfOps': 'Transaction statement (PDF)',
+    'rep.period': 'Period', 'rep.cur': 'Display currency', 'rep.owner': 'Account holder', 'rep.count': 'Transactions', 'rep.made': 'Prepared on {date}',
+    'rep.s.summary': 'Summary of the period', 'rep.s.accounts': 'Accounts and balances', 'rep.s.trend': 'Monthly trend', 'rep.s.alerts': 'Alerts', 'rep.s.top': 'Largest expenses', 'rep.s.list': 'Transactions', 'rep.s.totals': 'Totals by currency',
+    'rep.inc': 'Income', 'rep.exp': 'Expenses', 'rep.net': 'Net balance', 'rep.account': 'Account', 'rep.type': 'Type', 'rep.curr': 'Currency', 'rep.bal': 'Balance', 'rep.equiv': 'Equivalent in {cur}', 'rep.totalRow': 'Total',
+    'rep.category': 'Category', 'rep.amount': 'Amount', 'rep.share': 'Share', 'rep.budget': 'Budget', 'rep.gap': 'Left', 'rep.month': 'Month', 'rep.date': 'Date', 'rep.kind': 'Type', 'rep.note': 'Note',
+    'rep.noExp': 'No expenses in the period.', 'rep.noTx': 'No transactions in the period.', 'rep.noAcc': 'No accounts yet.', 'rep.page': 'Page',
+    'rep.missing': 'Some amounts are not converted: an exchange rate is missing (Settings, exchange rates).',
     'nav.prev': 'Previous month', 'nav.next': 'Next month', 'nav.month': 'Month shown',
     'settings.title': 'Settings', 'settings.lang': 'Language', 'settings.country': 'Country', 'settings.countryNone': 'Choose…',
     'settings.cur': 'Currency for totals', 'settings.rates': 'Exchange rates',
@@ -220,7 +238,7 @@
     'dash.trendHint': 'Hover or tap a bar for the month\'s detail.', 'dash.top': 'Biggest expenses',
     'dash.filter': 'Filter: {cat}', 'dash.reset': 'Show all', 'dash.pick': 'Show detail: {name}',
     'exp.title': 'Export my expenses', 'exp.hint': 'Period shown: {from} → {to}. CSV files open in Excel, Google Sheets or Numbers.',
-    'exp.detail': 'Detail (CSV)', 'exp.summary': 'Summary (CSV)', 'exp.pdf': 'Report (PDF)',
+    'exp.detail': 'Detail (CSV)', 'exp.summary': 'Summary (CSV)', 'exp.pdf': 'Financial report (PDF)',
     'exp.hdrDetail': 'date,account,currency,category,amount,amount_{cur},note', 'exp.hdrSummary': '{what},amount_{cur},share_percent', 'exp.totalRow': 'TOTAL',
     'exp.done': 'File downloaded: {name}', 'exp.none': 'No expenses to export in this period.',
     'exp.pdfHint': 'In the print window, choose "Save as PDF".',

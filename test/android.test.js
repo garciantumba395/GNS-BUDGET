@@ -6,7 +6,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { chromium } = require('playwright');
+const { chromium } = require('playwright')
+const { autonav } = require('./autonav.js');;
 const { build, FILES } = require('../android/build-www.js');
 const native = require('../native.js');
 
@@ -38,7 +39,7 @@ const FAKE = `
 `;
 async function open(fake) {
   const ctx = await browser.newContext({ locale: 'fr-FR', timezoneId: 'Africa/Kinshasa' });
-  const p = await ctx.newPage(); const errors = []; p.errors = errors;
+  const p = autonav(await ctx.newPage()); const errors = []; p.errors = errors;
   p.on('pageerror', e => errors.push(e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com|accounts\.google\.com/, r => r.abort());
   if (fake) await p.addInitScript(FAKE);
