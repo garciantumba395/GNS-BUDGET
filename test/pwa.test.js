@@ -5,7 +5,8 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('playwright')
+const { autonav } = require('./autonav.js');;
 
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
@@ -39,7 +40,7 @@ async function skipOnboarding(p) {
   await p.fill('#oname', 'Test'); await p.fill('#obirth', '1990-01-01'); await p.click('#onbF1 button.primary'); await p.click('#onbSkip'); await p.evaluate(() => window.gnsIdle());
 }
 async function openApp(ctx, url = base) {
-  const p = await ctx.newPage();
+  const p = autonav(await ctx.newPage());
   p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
   await p.goto(url);
   await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
@@ -59,11 +60,11 @@ test('hors ligne et réseau lent : l\'interface s\'affiche en moins de 2 s aprè
   const ctx = await browser.newContext(ctxOpts());
   const p = await openApp(ctx); await swReady(p);
   net.delay = 3000;                                   // 3 s de latence par requête
-  const p2 = await ctx.newPage(); const t0 = Date.now();
+  const p2 = autonav(await ctx.newPage()); const t0 = Date.now();
   await p2.goto(base, { waitUntil: 'commit' }); await uiReady(p2);
   const slow = Date.now() - t0;
   net.delay = 0; await ctx.setOffline(true);          // hors ligne complet
-  const p3 = await ctx.newPage(); const t1 = Date.now();
+  const p3 = autonav(await ctx.newPage()); const t1 = Date.now();
   await p3.goto(base, { waitUntil: 'commit' }); await uiReady(p3);
   const off = Date.now() - t1;
   assert.ok(slow < 2000, 'réseau lent : ' + slow + ' ms');
@@ -120,7 +121,7 @@ test('CSP stricte présente et aucune violation sur un parcours complet (Google 
   const viol = [];
   await ctx.exposeBinding('__viol', (_s, v) => viol.push(v));
   await ctx.addInitScript(() => document.addEventListener('securitypolicyviolation', e => window.__viol(e.violatedDirective + ' ' + e.blockedURI)));
-  const p = await ctx.newPage(); p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
+  const p = autonav(await ctx.newPage()); p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
   p.on('console', m => { if (/Content Security Policy|Refused to/i.test(m.text())) viol.push(m.text()); });
   await p.goto(base); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
   await skipOnboarding(p);
@@ -188,7 +189,7 @@ test('contraste WCAG AA (≥ 4,5:1) des paires de couleurs principales, clair et
 /* ---------- 6. 320 px ---------- */
 test('320 px : aucun débordement horizontal (tableau de bord, comptes, liste, réglages, assistant)', async () => {
   const ctx = await browser.newContext(ctxOpts({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true }));
-  const p = await ctx.newPage(); await p.goto(base); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
+  const p = autonav(await ctx.newPage()); await p.goto(base); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
   const over = async what => { const [sw, cw] = await p.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]); assert.ok(sw <= cw, `${what} : scrollWidth ${sw} > ${cw}`); };
   await over('assistant');
   await p.fill('#oname', 'Test'); await p.fill('#obirth', '1990-01-01'); await p.click('#onbF1 button.primary'); await over('assistant, étape 2');

@@ -4,7 +4,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { chromium } = require('playwright');
+const { chromium } = require('playwright')
+const { autonav } = require('./autonav.js');;
 
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -32,7 +33,7 @@ async function skipOnboarding(p) {
   await p.fill('#oname', 'Test'); await p.fill('#obirth', '1990-01-01'); await p.click('#onbF1 button.primary'); await p.click('#onbSkip'); await idle(p);
 }
 async function open(ctx, init, opts = {}) {
-  const page = await ctx.newPage();
+  const page = autonav(await ctx.newPage());
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
@@ -193,6 +194,7 @@ test('Drive : section masquée sans identifiant Google dans la configuration', a
   const ctx = await browser.newContext();
   await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: "window.GNS_CONFIG={googleClientId:''};" }));
   const p = await open(ctx);
+  await p.click('#tabs a[data-tab="settings"]');   // la sauvegarde est dans Réglages
   assert.equal(await p.isVisible('#drive'), false);
   await ctx.close();
 });
@@ -208,6 +210,8 @@ test('Drive : la configuration publiée contient un identifiant client Google au
 test('Drive : sauvegarde puis restauration sur un autre appareil', async () => {
   const drive = fakeDrive();
   const a = await openWithDrive(drive);
+  await a.p.click('#tabs a[data-tab="settings"]');
+  await a.p.waitForSelector('#drive', { state: 'visible' });   // la section Drive apparaît quand l'identifiant client est configuré
   assert.equal(await a.p.isVisible('#drive'), true);
   await scenario(a.p);
   await a.p.click('#dsave'); await bstatus(a.p, /envoyée sur Google Drive/);
@@ -319,9 +323,11 @@ test('tableau de bord : répartition par catégorie, filtre interactif, par comp
   assert.match(flat(await p.innerText('#donutc')), /Totaldépensé40,00\$US/);
   // cliquer une catégorie : détail au centre + liste filtrée
   await p.click('#legend button:has-text("Transport")');
-  assert.match(flat(await p.innerText('#donutc')), /Transport8,00\$US20%desdépenses/);
-  assert.equal(await p.locator('#list li.tx').count(), 1);
+  assert.equal(await p.locator('#list li.tx').count(), 1);   // le clic ouvre la section Opérations, filtrée sur la catégorie
   assert.equal(await p.locator('#filt').isVisible(), true);
+  await p.click('#tabs a[data-tab="home"]');
+  assert.match(flat(await p.innerText('#donutc')), /Transport8,00\$US20%desdépenses/);
+  await p.click('#tabs a[data-tab="ops"]');
   await p.click('#filtX');
   assert.equal(await p.locator('#list li.tx').count(), 3);
   // par compte

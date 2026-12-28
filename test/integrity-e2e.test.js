@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('playwright')
+const { autonav } = require('./autonav.js');;
 
 const ROOT = process.env.GNS_ROOT || path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -25,7 +26,7 @@ test.after(async () => { await browser.close(); server.close(); });
 const ctxOpts = { locale: 'fr-FR', timezoneId: 'Africa/Kinshasa' };
 const idle = p => p.evaluate(() => window.gnsIdle());
 async function open(ctx, init) {
-  const page = await ctx.newPage();
+  const page = autonav(await ctx.newPage());
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   if (init) await page.addInitScript(init);
   await page.goto(base);

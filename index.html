@@ -178,6 +178,50 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
   .card,.tile{box-shadow:none;border:.5px solid #bbb;break-inside:avoid}
   .grid,.dgrid{grid-template-columns:1fr 1fr}
 }
+
+/* Navigation par sections : onglets en haut (ordinateur) ou barre fixe en bas (téléphone) */
+#tabs{display:flex;gap:6px;margin:0 0 20px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+#tabs a{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;text-decoration:none;color:var(--muted);font-weight:600;white-space:nowrap;background:var(--fill)}
+#tabs a svg{width:20px;height:20px;flex:none}
+#tabs a[aria-current=page]{background:var(--accent);color:var(--accent-ink)}
+.quick{margin:0 0 16px}
+.view>.card+.card{margin-top:20px}
+@media (max-width:800px){
+  #tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));overflow:visible;background:var(--card);border-top:.5px solid var(--line)}
+  #tabs a{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:2px;padding:4px 2px;font-size:11px;border-radius:12px;background:none}
+  .wrap{padding-bottom:96px}
+  #upd{bottom:calc(76px + env(safe-area-inset-bottom))}
+  #delBar{bottom:calc(76px + env(safe-area-inset-bottom))!important}
+}
+@media print{#tabs,.quick{display:none!important}.view[hidden]{display:block!important}}
+
+/* Document PDF (rapport, relevé, résumé) : invisible à l'écran, seul imprimé quand on exporte */
+#report{display:none}
+@media print{
+  body.rep{background:#fff;color:#111;font:10pt/1.4 var(--font)}
+  body.rep .wrap,body.rep #onb,body.rep #lock,body.rep #upd,body.rep #delBar,body.rep #tabs{display:none!important}
+  body.rep #report{display:block}
+  #report *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .r-head{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:2.5pt solid #0f6b4f;margin-bottom:16px}
+  .r-logo{width:44px;height:44px;border-radius:10px}
+  .r-brand{display:flex;flex-direction:column;flex:1}.r-brand b{font-size:17pt;letter-spacing:-.01em;line-height:1.1}.r-brand span{font-size:9pt;color:#555}
+  .r-made{font-size:9pt;color:#555;text-align:right}
+  .r-title{font:700 20pt/1.15 var(--font);margin:0 0 10px;letter-spacing:-.01em;display:block}
+  .r-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px 16px;margin:0 0 18px;padding:10px 12px;background:#f3f4f6;border-radius:8px}
+  .r-meta dt{font-size:8pt;text-transform:uppercase;letter-spacing:.04em;color:#555}.r-meta dd{margin:2px 0 0;font-weight:600}
+  .r-sec{margin:0 0 18px}.r-sec h2{font:700 13pt/1.2 var(--font);margin:0 0 8px;padding-bottom:4px;border-bottom:.75pt solid #c9ccd1;break-after:avoid}
+  .r-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+  .r-kpi{border:.75pt solid #c9ccd1;border-radius:8px;padding:8px 10px;break-inside:avoid}.r-kpi small{display:block;color:#555;font-size:8.5pt}.r-kpi b{font-size:13pt}
+  .r-t{width:100%;border-collapse:collapse;font-size:9.5pt}
+  .r-t th{background:#0f6b4f;color:#fff;text-align:left;font-weight:600;padding:5px 8px}
+  .r-t td{padding:5px 8px;border-bottom:.5pt solid #d5d8dc;vertical-align:top}
+  .r-t tbody tr:nth-child(even) td{background:#f7f8f9}
+  .r-t .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .r-t thead{display:table-header-group}.r-t tr{break-inside:avoid}
+  .r-t tfoot td{font-weight:700;border-top:1.25pt solid #111;background:#fff}
+  .r-share{display:flex;align-items:center;justify-content:flex-end;gap:8px}.r-bar{display:inline-block;width:70px;height:6px;background:#e3e5e8;border-radius:3px;overflow:hidden}.r-bar i{display:block;height:100%;background:#0f6b4f}
+  .r-list{margin:0;padding-left:18px}.r-none,.r-note{color:#555;font-style:italic;margin:6px 0}
+}
 </style>
 </head>
 <body>
@@ -190,10 +234,13 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       <button id="next" data-i18n-aria="nav.next">›</button>
     </div>
   </header>
+  <nav id="tabs" aria-label="Sections" data-i18n-aria="nav.sections"><a href="#home" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="nav.home">Accueil</span></a><a href="#ops" data-tab="ops"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-i18n="nav.ops">Opérations</span></a><a href="#accounts" data-tab="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span data-i18n="nav.accounts">Comptes</span></a><a href="#budgets" data-tab="budgets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg><span data-i18n="nav.budgets">Budgets</span></a><a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span data-i18n="nav.settings">Réglages</span></a></nav>
   <main id="main">
   <div id="printHead"><h1>GNS Budget</h1><p id="printSub"></p></div>
   <p id="local" class="card noprint" role="status" style="margin:0 0 20px;font-size:14px"></p>
   <p id="rateWarn" class="card" role="alert" hidden></p>
+  <div class="view" id="v-home" data-view="home">
+  <p class="quick noprint"><button type="button" class="primary" id="quickAdd" data-goto="ops"><span aria-hidden="true">＋</span> <span data-i18n="nav.addTx">Nouvelle opération</span></button></p>
   <div class="tiles" id="tiles"></div>
   <section class="card" id="dash">
     <div class="dhead">
@@ -230,23 +277,14 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
     <div class="expbar">
       <h3 data-i18n="exp.title">Exporter mes dépenses</h3>
       <p class="hint" style="margin:0" id="expHint"></p>
-      <div class="bar"><button id="expDetail" data-i18n="exp.detail">Détail (CSV)</button><button id="expSum" data-i18n="exp.summary">Résumé (CSV)</button><button id="expPdf" data-i18n="exp.pdf">Rapport (PDF)</button></div>
+      <div class="bar"><button id="expDetail" data-i18n="exp.detail">Détail (CSV)</button><button id="expSum" data-i18n="exp.summary">Résumé (CSV)</button></div>
+      <div class="bar"><button id="expPdf" data-i18n="exp.pdf">Rapport financier (PDF)</button><button id="expPdfOps" data-i18n="exp.pdfOps">Relevé des opérations (PDF)</button><button id="expPdfSum"></button></div>
       <label style="margin-top:10px"><span data-i18n="csv.sep">Séparateur CSV</span><select id="csvSep"><option value="," data-i18n="csv.sepComma"></option><option value=";" data-i18n="csv.sepSemi"></option></select></label>
       <p id="expStatus" role="status" style="margin:8px 0 0"></p>
     </div>
   </section>
-  <section class="card noprint" id="acard" style="margin-bottom:20px">
-    <h2 data-i18n="acc.title">Mes comptes</h2>
-    <div class="accs" id="accs"></div>
-    <form id="af">
-      <label><span data-i18n="acc.cur">Devise</span><select id="acur"></select></label>
-      <label><span data-i18n="acc.kind">Type</span><select id="akind"><option value="bank"></option><option value="mobile"></option><option value="cash"></option><option value="other"></option></select></label>
-      <label><span data-i18n="acc.provider">Banque ou opérateur</span><select id="aprov"></select></label>
-      <label><span data-i18n="acc.name">Nom du compte</span><input id="aname" type="text" maxlength="40" data-i18n-ph="acc.namePh"></label>
-      <label><span data-i18n="acc.balance">Solde actuel</span><input id="abal" type="number" step="0.01" inputmode="decimal" placeholder="0"></label>
-      <button class="primary" type="submit" data-i18n="acc.add">Ajouter le compte</button>
-    </form>
-  </section>
+  </div>
+  <div class="view" id="v-ops" data-view="ops" hidden>
   <div class="grid">
     <div class="col">
       <section class="card noprint">
@@ -273,12 +311,40 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
           <button class="primary full" type="submit" data-i18n="tx.add">Ajouter</button>
         </form>
       </section>
+    </div>
+    <div class="col">
       <section class="card">
         <h2 data-i18n="tx.list">Opérations du mois</h2>
         <div id="filt" class="chip" hidden><span id="filtTxt"></span><button class="ghost" id="filtX" data-i18n="dash.reset">Tout afficher</button></div>
         <ul id="list"></ul>
         <div class="bar" style="margin-top:12px"><button id="csv" data-i18n="csv.copy">Copier en CSV</button><span id="status"></span></div>
       </section>
+    </div>
+  </div>
+  </div>
+  <div class="view" id="v-accounts" data-view="accounts" hidden>
+  <section class="card noprint" id="acard">
+    <h2 data-i18n="acc.title">Mes comptes</h2>
+    <div class="accs" id="accs"></div>
+    <form id="af">
+      <label><span data-i18n="acc.cur">Devise</span><select id="acur"></select></label>
+      <label><span data-i18n="acc.kind">Type</span><select id="akind"><option value="bank"></option><option value="mobile"></option><option value="cash"></option><option value="other"></option></select></label>
+      <label><span data-i18n="acc.provider">Banque ou opérateur</span><select id="aprov"></select></label>
+      <label><span data-i18n="acc.name">Nom du compte</span><input id="aname" type="text" maxlength="40" data-i18n-ph="acc.namePh"></label>
+      <label><span data-i18n="acc.balance">Solde actuel</span><input id="abal" type="number" step="0.01" inputmode="decimal" placeholder="0"></label>
+      <button class="primary" type="submit" data-i18n="acc.add">Ajouter le compte</button>
+    </form>
+  </section>
+  </div>
+  <div class="view" id="v-budgets" data-view="budgets" hidden>
+  <div class="grid">
+    <div class="col">
+      <section class="card">
+        <h2><span data-i18n="bud.title">Budgets par catégorie</span> <small id="bcur" style="color:var(--muted);font-family:var(--body);font-weight:400"></small></h2>
+        <div id="budgets"></div>
+      </section>
+    </div>
+    <div class="col">
       <section class="card noprint" id="rec">
         <h2 data-i18n="rec.title">Opérations récurrentes</h2>
         <p class="hint" style="margin:0 0 10px" data-i18n="rec.hint"></p>
@@ -298,6 +364,10 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
         <ul id="upList"></ul>
       </section>
     </div>
+  </div>
+  </div>
+  <div class="view" id="v-settings" data-view="settings" hidden>
+  <div class="grid">
     <div class="col">
       <section class="card noprint" id="settings">
         <h2 data-i18n="settings.title">Réglages</h2>
@@ -327,10 +397,8 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
           <div class="bar"><button class="primary" type="submit" id="pinSet"></button><button type="button" class="ghost" id="pinOff" data-i18n="sec.disable" hidden>Désactiver</button></div>
         </form>
       </section>
-      <section class="card">
-        <h2><span data-i18n="bud.title">Budgets par catégorie</span> <small id="bcur" style="color:var(--muted);font-family:var(--body);font-weight:400"></small></h2>
-        <div id="budgets"></div>
-      </section>
+    </div>
+    <div class="col">
       <section class="card noprint" id="bk">
         <h2 data-i18n="bk.title">Sauvegarde</h2>
         <div class="bar"><button id="bak" data-i18n="bk.file">Sauvegarder dans un fichier</button><button id="rst" data-i18n="bk.restore">Restaurer un fichier</button><input id="rstf" type="file" accept="application/json,.json" hidden></div>
@@ -349,10 +417,12 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       </section>
     </div>
   </div>
+  </div>
   </main>
   <div id="upd" role="status" hidden><span data-i18n="upd.msg">Mise à jour disponible</span><button type="button" id="updGo" data-i18n="upd.reload">Recharger</button></div>
   <footer><a href="confidentialite.html" data-i18n="footer.privacy">Confidentialité</a><a href="https://github.com/garciantumba395/GNS-BUDGET" data-i18n="footer.source">Code source (licence MIT)</a></footer>
 </div>
+<div id="report" aria-hidden="true"></div>
 <div id="onb" class="sheet" role="dialog" aria-modal="true" aria-labelledby="onbT" hidden>
   <div class="sheetc">
     <img class="logo big" src="logo-mark.png" alt="" width="64" height="64">
@@ -421,6 +491,7 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 <script src="lib.js"></script>
 <script src="catalog.js"></script>
 <script src="i18n.js"></script>
+<script src="report.js"></script>
 <script src="storage.js"></script>
 <script src="crypto.js"></script>
 <script src="drive.js"></script>
@@ -428,6 +499,22 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 <script>
 const L=GNSLib,C=GNSCatalog,I=GNSI18n;
 const $=i=>document.getElementById(i);
+
+/* Navigation : une section à la fois, adresse #home, #ops, #accounts, #budgets, #settings (le bouton Retour fonctionne). */
+const VIEWS=['home','ops','accounts','budgets','settings'];
+let curView='';
+function showView(v,focus){
+  if(!VIEWS.includes(v))v='home';
+  curView=v;
+  document.querySelectorAll('.view').forEach(e=>{e.hidden=e.dataset.view!==v});
+  document.querySelectorAll('#tabs a').forEach(a=>{if(a.dataset.tab===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(focus){const h=document.querySelector('.view:not([hidden]) h2');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true})}window.scrollTo(0,0)}
+}
+function goView(v){if(location.hash!=='#'+v)location.hash='#'+v;showView(v,true)}   // affichage immédiat ; l'adresse alimente l'historique (bouton Retour)
+window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if((VIEWS.includes(v)?v:'home')!==curView)showView(v,true)});
+document.querySelectorAll('#tabs a').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();goView(a.dataset.tab)}));
+document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>{goView(b.dataset.goto);const a=$('amount');if(a)a.focus()});
+showView(location.hash.slice(1),false);
 const todayIso=()=>L.localIso(new Date());   // jour LOCAL (jamais toISOString : c'est le jour UTC)
 const st={tx:[],cfg:L.defaultCfg(),month:todayIso().slice(0,7),type:'exp',period:1,by:'cat',sel:''};
 let store=GNSStorage.memory();   // remplacé par le vrai stockage dès son ouverture
@@ -708,7 +795,7 @@ function renderDashEarly(){
   // doit s'exécuter avant la liste : fixe la sélection valide
   lastBreak=L.breakdown(st.tx,st.cfg,periodMonths(),st.by);
   if(st.sel&&!lastBreak.rows.some(r=>r.key===st.sel))st.sel=''}
-function pick(k){st.sel=st.sel===k?'':k;render()}
+function pick(k){st.sel=st.sel===k?'':k;render();if(st.sel)goView('ops')}
 $('filtX').onclick=()=>{st.sel='';render()};
 document.querySelectorAll('#perSeg button').forEach(b=>b.onclick=()=>{st.period=+b.dataset.p;render()});
 document.querySelectorAll('#bySeg button').forEach(b=>b.onclick=()=>{st.by=b.dataset.by;st.sel='';render()});
@@ -717,7 +804,7 @@ function renderDash(){
   document.querySelectorAll('#perSeg button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.p===st.period));
   document.querySelectorAll('#bySeg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.by===st.by));
   const range=ms.length===1?monthLong(ms[0]):T('dash.range',{from:monthName(ms[0]),to:monthName(ms[ms.length-1])});
-  $('perLabel').textContent=range;
+  $('perLabel').textContent=range;sumLabel();
   $('expHint').textContent=T('exp.hint',{from:monthName(ms[0]),to:monthName(ms[ms.length-1])});
   $('printSub').textContent=range+' · '+T('tile.total')+' : '+fmt(L.totalBalance(st.cfg,st.tx));
   // alertes : budgets et soldes bas
@@ -791,7 +878,22 @@ function exportSummary(){
   const name='gns-budget-resume-'+(st.by==='acc'?'comptes':'categories')+'-'+periodTag()+'.csv';
   download(name,'\ufeff'+csv,'text/csv;charset=utf-8');expStatus(T('exp.done',{name}))}
 $('expDetail').onclick=exportDetail;$('expSum').onclick=exportSummary;
-$('expPdf').onclick=()=>{expStatus(T('exp.pdfHint'));window.print()};
+/* Documents PDF : le document est composé à part (report.js), imprimé seul, puis retiré. L'utilisateur choisit « Enregistrer au format PDF ». */
+const reportCtx=()=>({L,st,T,fmtC,loc:loc(),catName,nm,curOf,monthLong,monthName,dateStr,periodMonths,dcur,now:new Date()});
+async function printReport(kind){
+  const c=reportCtx(),host=$('report'),prevTitle=document.title;
+  host.replaceChildren(GNSReport.build(kind,c));
+  const css=document.createElement('style');css.id='repPage';css.textContent=GNSReport.pageCss(kind,c);document.head.append(css);
+  document.title=GNSReport.fileTitle(kind,c);document.body.classList.add('rep');
+  await Promise.all([...host.querySelectorAll('img')].map(i=>i.decode?i.decode().catch(()=>{}):0));   // le logo doit être chargé avant l'impression
+  const done=()=>{window.removeEventListener('afterprint',done);document.body.classList.remove('rep');document.title=prevTitle;css.remove();host.replaceChildren()};
+  window.addEventListener('afterprint',done);
+  expStatus(T('exp.pdfHint'));
+  window.print();
+}
+window.gnsPrintReport=printReport;
+function sumLabel(){const b=$('expPdfSum');b.textContent=T(st.by==='acc'?'rep.accPdf':'rep.catPdf')}
+$('expPdf').onclick=()=>printReport('full');$('expPdfOps').onclick=()=>printReport('ops');$('expPdfSum').onclick=()=>printReport(st.by==='acc'?'acc':'cat');
 
 
 /* ---------- Première utilisation : nom, date de naissance, sources d'argent ---------- */
