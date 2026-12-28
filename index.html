@@ -609,27 +609,33 @@ function offerUndoDelete(t){delStack=[...delStack,t].slice(-5);showDelBar();clea
 $('delUndo').onclick=()=>{const t=delStack.pop();if(!t)return;
   if(!st.tx.some(x=>x.id===t.id)){st.tx.push(t);run(store.put(t))}
   clearTimeout(delTimer);if(delStack.length)delTimer=setTimeout(()=>{delStack=[];showDelBar()},8000);showDelBar();render()};
+const LIST_BATCH=100;let listKey='',listMax=LIST_BATCH;
 function render(){
   renderAccs();renderRates();renderCats();renderRec();
   renderDashEarly();
-  const mt=st.tx.filter(t=>monthOf(t)===st.month);
+  const mt=L.monthTx(st.tx,st.month);
   const cf=st.by==='cat'?st.sel:'';
   const shown=cf?mt.filter(t=>t.type!=='trf'&&t.cat===cf):mt;
   $('filt').hidden=!cf;if(cf)$('filtTxt').textContent=T('dash.filter',{cat:catName(cf)});
-  const inc=sum(mt.filter(t=>t.type==='inc')), exp=sum(mt.filter(t=>t.type==='exp'));
+  const inc=L.monthTotal(st.tx,st.cfg,st.month,'inc'), exp=L.monthTotal(st.tx,st.cfg,st.month,'exp');
   const totBud=Object.values(st.cfg.budgets||{}).reduce((s,v)=>s+(+v||0),0);
   $('tiles').replaceChildren(...[[T('tile.total'),fmt(L.totalBalance(st.cfg,st.tx))],[T('tile.income'),fmt(inc)],[T('tile.expenses'),fmt(exp)],[T('tile.net'),fmt(inc-exp)],[T('tile.budgetLeft'),totBud?fmt(totBud-exp):'—']]
     .map(([a,b])=>el('div',{className:'tile'},el('small',{textContent:a}),el('b',{textContent:b}))));
-  const li=[...shown].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).map(t=>{
+  // liste par lots : seules les premières opérations sont dessinées (un mois peut en compter des centaines) ; « Afficher plus » ajoute un lot
+  const lk=st.month+'|'+cf;if(lk!==listKey){listKey=lk;listMax=LIST_BATCH}
+  const sorted=[...shown].sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id));
+  const li=sorted.slice(0,listMax).map(t=>{
     const del=el('button',{className:'ghost',textContent:T('tx.delete'),title:T('tx.deleteTitle'),ariaLabel:T('tx.deleteAria',{cat:t.type==='trf'?T('tx.transferLine',{from:nm(t.acc),to:nm(t.to)}):catName(t.cat),date:dateStr(t.date),amount:fmtC(t.amount,curOf(t.acc))})});
     del.onclick=()=>{st.tx=st.tx.filter(x=>x.id!==t.id);run(store.del(t.id),()=>{if(!st.tx.some(x=>x.id===t.id))st.tx.push(t);alertNear($('f'),T('err.saveTx'));render()});render();offerUndoDelete(t)};
     return el('li',{className:'tx'},
       el('div',{},el('b',{textContent:t.type==='trf'?T('tx.transferLine',{from:nm(t.acc),to:nm(t.to)}):catName(t.cat)},...(t.id.startsWith('r-')?[el('span',{className:'badge',textContent:'↻',title:T('rec.title')})]:[])),el('small',{textContent:dateStr(t.date)+(t.type!=='trf'&&t.acc?' · '+nm(t.acc):'')+(t.note?' · '+t.note:'')})),
       el('span',{className:'amt '+t.type,textContent:(t.type==='inc'?'+':t.type==='exp'?'−':'')+fmtC(t.amount,curOf(t.acc))+(t.type==='trf'&&t.amountTo!=null&&curOf(t.to)!==curOf(t.acc)?' → '+fmtC(t.amountTo,curOf(t.to)):'')}),del)});
+  if(sorted.length>listMax){const more=el('button',{type:'button',className:'ghost',id:'listMore',textContent:T('tx.more',{n:sorted.length-listMax})});
+    more.onclick=()=>{listMax+=LIST_BATCH;render()};li.push(el('li',{},more))}
   $('list').replaceChildren(...(li.length?li:[el('li',{className:'empty',textContent:T('tx.none')})]));
   // budgets
   setKeepingFields($('budgets'),expCats().map(c=>{
-    const spent=sum(mt.filter(t=>t.type==='exp'&&t.cat===c)), b=+(st.cfg.budgets||{})[c]||0, bst=L.budgetState(Number.isFinite(spent)?spent:0,b), p=bst.pct;
+    const spent=L.monthTotal(st.tx,st.cfg,st.month,'exp',c), b=+(st.cfg.budgets||{})[c]||0, bst=L.budgetState(Number.isFinite(spent)?spent:0,b), p=bst.pct;
     const inp=el('input',{type:'number',min:0,step:'any',value:b||'',placeholder:T('bud.ph'),id:'b-'+c,ariaLabel:T('bud.aria',{cat:catName(c)})});
     inp.onchange=function(){st.cfg.budgets={...st.cfg.budgets,[c]:+this.value||0};run(store.saveCfg(st.cfg));render()};
     const fill=el('div',{className:'fill'+(bst.kind==='over'?' bad':bst.kind==='warn'?' warn':'')});fill.style.width=Math.min(100,p*100)+'%';
@@ -683,7 +689,7 @@ $('pbirth').onchange=()=>{const v=$('pbirth').value;st.cfg.profile={...st.cfg.pr
 function refreshAll(){applyI18n();applyRecurring();renderSec();onbCheck();onbRefresh();updateProfile();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();showDState();$('status').textContent='';$('bstatus').textContent='';$('expStatus').textContent=''}
 $('csv').onclick=async()=>{
   const sep=L.csvSep(st.cfg.csvSep);
-  const rows=[T('csv.header').split(','),...st.tx.filter(t=>monthOf(t)===st.month).map(t=>[t.date,T('csv.'+t.type),nm(t.acc),curOf(t.acc),catName(t.cat),t.amount,t.note||''])];
+  const rows=[T('csv.header').split(','),...L.monthTx(st.tx,st.month).map(t=>[t.date,T('csv.'+t.type),nm(t.acc),curOf(t.acc),catName(t.cat),t.amount,t.note||''])];
   try{await navigator.clipboard.writeText(L.toCsv(rows,sep));$('status').textContent=T('csv.done')}catch(e){$('status').textContent=T('csv.fail')}};
 $('csvSep').onchange=()=>{st.cfg.csvSep=L.csvSep($('csvSep').value);run(store.saveCfg(st.cfg))};
 
@@ -743,7 +749,7 @@ function renderDash(){
   $('dmiss').hidden=!b.missing;if(b.missing)$('dmiss').textContent=T('dash.missing',{n:b.missing});
   // histogramme revenus / dépenses (cliquer une barre affiche le mois)
   const n=st.period===12?12:6,hm=L.monthsBack(st.month,n);
-  const data=hm.map(m=>({m,i:sum(st.tx.filter(t=>monthOf(t)===m&&t.type==='inc')),e:sum(st.tx.filter(t=>monthOf(t)===m&&t.type==='exp'))}));
+  const data=hm.map(m=>({m,i:L.monthTotal(st.tx,st.cfg,m,'inc'),e:L.monthTotal(st.tx,st.cfg,m,'exp')}));
   const max=Math.max(1,...data.flatMap(d=>[d.i,d.e].filter(Number.isFinite)));
   const hs=$('hist');hs.replaceChildren();
   hs.append(ns('line',{x1:0,x2:400,y1:130,y2:130,stroke:'var(--line)','stroke-width':.8}));
@@ -760,9 +766,7 @@ function renderDash(){
     hs.append(g)});
   const cur=data.find(d=>d.m===st.month);if(cur)info(cur);else $('histInfo').textContent=T('dash.trendHint');
   // plus grosses dépenses de la période (respecte la catégorie choisie)
-  const set=new Set(ms);
-  const top=st.tx.filter(t=>t.type==='exp'&&set.has(monthOf(t))&&(st.by!=='cat'||!st.sel||t.cat===st.sel)&&(st.by!=='acc'||!st.sel||t.acc===st.sel))
-    .map(t=>({t,v:conv(t.amount,curOf(t.acc),dcur())})).filter(x=>Number.isFinite(x.v)).sort((a,b)=>b.v-a.v).slice(0,5);
+  const top=L.topExpenses(st.tx,st.cfg,ms,5,t=>(st.by!=='cat'||!st.sel||t.cat===st.sel)&&(st.by!=='acc'||!st.sel||t.acc===st.sel));
   $('top').replaceChildren(...(top.length?top.map(({t})=>el('li',{className:'ttop'},
     el('div',{},el('b',{textContent:t.note||catName(t.cat)}),el('small',{textContent:dateStr(t.date)+' · '+catName(t.cat)+' · '+nm(t.acc)})),
     el('span',{className:'amt exp',textContent:fmtC(t.amount,curOf(t.acc))}))):[el('li',{className:'empty',textContent:T('dash.empty')})]));
