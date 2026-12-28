@@ -29,6 +29,9 @@
 <h2>Sauvegarde dans un fichier</h2>
 <p>Le fichier est créé sur votre appareil. Si vous saisissez une phrase secrète, il est chiffré (AES-GCM) avant d'être écrit ; la phrase n'est enregistrée nulle part et nous ne pouvons pas la récupérer.</p>
 
+<h2>Taux de change (facultatif)</h2>
+<p>Pour proposer des taux de change à jour, l'application peut interroger des services publics gratuits (<code>open.er-api.com</code>, à défaut <code>currency-api.pages.dev</code> ou <code>cdn.jsdelivr.net</code>) quand l'appareil est connecté à Internet. La requête ne contient <strong>aucune donnée de l'application</strong> (ni nom, ni compte, ni montant) : seule l'adresse IP de l'appareil est visible du service, comme pour tout site web. Cette mise à jour automatique peut être désactivée dans les Réglages ; vous pouvez alors saisir les taux à la main.</p>
+
 <h2>Sauvegarde Google Drive (facultative)</h2>
 <p>Si vous choisissez de vous connecter à Google, l'application demande uniquement l'accès à son <strong>dossier caché de données d'application</strong> (autorisation <code>drive.appdata</code>). Elle ne peut ni lire, ni modifier, ni lister les autres fichiers de votre Drive. Votre sauvegarde est envoyée directement de votre navigateur vers votre Drive ; elle ne passe par aucun serveur qui nous appartienne. Vous pouvez vous déconnecter dans l'application et retirer l'accès à tout moment dans les paramètres de votre compte Google.</p>
 <p>L'utilisation par GNS Budget des informations reçues des API Google respecte la <a href="https://developers.google.com/terms/api-services-user-data-policy">politique relative aux données utilisateur des services d'API Google</a>, y compris les exigences d'utilisation limitée.</p>

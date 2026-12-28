@@ -41,7 +41,7 @@ async function open(fake) {
   const ctx = await browser.newContext({ locale: 'fr-FR', timezoneId: 'Africa/Kinshasa' });
   const p = autonav(await ctx.newPage()); const errors = []; p.errors = errors;
   p.on('pageerror', e => errors.push(e.message));
-  await p.route(/fonts\.(googleapis|gstatic)\.com|accounts\.google\.com/, r => r.abort());
+  await p.route(/fonts\.(googleapis|gstatic)\.com|accounts\.google\.com|open\.er-api\.com|currency-api\.pages\.dev|cdn\.jsdelivr\.net/, r => r.abort());
   if (fake) await p.addInitScript(FAKE);
   await p.goto(base);
   await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
@@ -164,4 +164,11 @@ test('navigateur : le bouton PDF imprime toujours (pas de pdf.js)', async () => 
   await p.click('#expPdf');
   await p.waitForFunction(() => window.__printed === 1);
   await p.context().close();
+});
+
+test('manifeste Android : INTERNET est la seule permission (taux en ligne), trafic non chiffré interdit, pas de sauvegarde cloud', () => {
+  const x = fs.readFileSync(path.join(ROOT, 'android/android/app/src/main/AndroidManifest.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  assert.deepEqual([...x.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map(m => m[1]), ['android.permission.INTERNET']);
+  assert.match(x, /android:usesCleartextTraffic="false"/);
+  assert.match(x, /android:allowBackup="false"/);
 });

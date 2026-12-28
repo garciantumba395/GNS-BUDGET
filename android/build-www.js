@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Copie UNIQUEMENT les fichiers web de la racine du dépôt dans android/www (dossier web embarqué par Capacitor).
 const fs = require('fs'), path = require('path');
-const FILES = ['index.html', 'lib.js', 'catalog.js', 'i18n.js', 'report.js', 'pdf.js', 'storage.js', 'crypto.js', 'drive.js', 'config.js', 'native.js',
+const FILES = ['index.html', 'lib.js', 'catalog.js', 'i18n.js', 'rates.js', 'report.js', 'pdf.js', 'storage.js', 'crypto.js', 'drive.js', 'config.js', 'native.js',
   'confidentialite.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo-mark.png'];
 function build(root, out) {
   fs.rmSync(out, { recursive: true, force: true });

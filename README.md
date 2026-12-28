@@ -26,7 +26,7 @@ Ouvrir `index.html` dans un navigateur, ou installer l'application depuis le sit
 ## Devises
 
 - Devises gérées : **USD, EUR, CDF, XAF**. Chaque compte a sa propre devise, choisie à sa création ; son solde et ses opérations restent dans cette devise.
-- Les totaux s'affichent dans la devise choisie dans les Réglages. Les taux (« 1 USD = … ») sont **saisis par l'utilisateur** : aucun taux n'est inventé. Tant qu'un taux manque, un avertissement s'affiche et le total n'est pas calculé.
+- Les totaux s'affichent dans la devise choisie dans les Réglages. Les taux (« 1 USD = … ») se **saisissent à la main** ou s'**actualisent en ligne** (bouton « Actualiser en ligne », ou automatiquement quand l'appareil est connecté, au plus toutes les 12 h ; option désactivable). Taux indicatifs du marché (open.er-api.com, repli sur currency-api.pages.dev puis cdn.jsdelivr.net), qui peuvent différer de ceux d'une banque ou d'un opérateur mobile money. Un taux saisi à la main n'est **jamais** remplacé par l'actualisation automatique (seul le bouton le remplace). La requête ne contient aucune donnée de l'application. Tant qu'un taux manque, un avertissement s'affiche et les totaux ne sont pas calculés.
 - Le franc CFA (XAF) se déduit de l'euro par la parité fixe 1 EUR = 655,957 XAF : un seul des deux taux suffit.
 - Un virement entre comptes de devises différentes propose un champ « Montant reçu », prérempli au taux saisi et modifiable.
 - Les budgets par catégorie sont exprimés dans la devise d'affichage ; ils ne sont pas convertis quand elle change.

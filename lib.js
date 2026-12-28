@@ -39,6 +39,43 @@
     return NaN;
   }
 
+  /* Taux obtenus en ligne (f = { rates: { EUR, CDF }, date, src, at }) appliqués à la configuration.
+     - Un taux saisi à la main n'est jamais remplacé en mode automatique ; le bouton « Actualiser » (force) le remplace.
+     - Le franc CFA (XAF) suit l'euro (parité fixe) : un taux XAF obtenu en ligne est retiré, un taux XAF saisi à la main est gardé en automatique.
+     Renvoie { cfg, changed: [{cur, from, to}], kept: [cur] } sans modifier cfg. */
+  const ONLINE_CURS = ['EUR', 'CDF'];
+  function applyOnlineRates(cfg, f, opts) {
+    const force = !!(opts && opts.force);
+    const rates = { ...(cfg.rates || {}) }, src = { ...(cfg.rateSrc || {}) }, changed = [], kept = [];
+    for (const cur of ONLINE_CURS) {
+      const v = f && f.rates && f.rates[cur];
+      if (!pos(v)) continue;
+      const has = pos(rates[cur]);
+      if (!force && has && src[cur] !== 'online') { kept.push(cur); continue; }
+      const to = Math.round(+v * 10000) / 10000;
+      if (!has || +rates[cur] !== to) changed.push({ cur, from: has ? +rates[cur] : null, to });
+      rates[cur] = to; src[cur] = 'online';
+    }
+    if (pos(rates.EUR) && pos(rates.XAF) && (force || src.XAF === 'online')) { delete rates.XAF; }
+    delete src.XAF;
+    const meta = { at: f.at || new Date().toISOString(), date: f.date || '', src: f.src || '' };
+    const out = { ...cfg, rates, ratesMeta: meta };
+    if (Object.keys(src).length) out.rateSrc = src; else delete out.rateSrc;
+    return { cfg: out, changed, kept };
+  }
+
+  /* Faut-il actualiser les taux tout seul ? (option active, un taux manque ou les taux en ligne ont plus de 12 h) */
+  function ratesStale(cfg, needed, nowMs) {
+    if (cfg.rateAuto === false) return false;
+    const need = (needed || []).filter(c => c !== 'USD' && ONLINE_CURS.includes(c === 'XAF' ? 'EUR' : c));
+    if (!need.length) return false;
+    const missing = need.some(c => Number.isNaN(unitsPerUsd(c, cfg.rates)));
+    const online = need.some(c => (cfg.rateSrc || {})[c === 'XAF' ? 'EUR' : c] === 'online');
+    if (!missing && !online) return false;          // tout est saisi à la main : rien à faire en automatique
+    const at = cfg.ratesMeta && Date.parse(cfg.ratesMeta.at);
+    return missing || !Number.isFinite(at) || nowMs - at > 12 * 3600 * 1000;
+  }
+
   /* Conversion entre deux devises via le dollar. NaN si un taux manque (sauf pour un montant nul). */
   function conv(n, from, to, rates) {
     if (from === to || n === 0) return n;
@@ -553,7 +590,15 @@
       if (name && ![...EXP_CATS, ...INC_CATS, 'transfer'].includes(name.toLowerCase()) && !custom.some(x => x.toLowerCase() === name.toLowerCase())) custom.push(name);
       if (custom.length >= 60) break;
     }
+    const rateSrc = {};
+    for (const k of Object.keys(rates)) if (c.rateSrc && c.rateSrc[k] === 'online') rateSrc[k] = 'online';
+    const m = c.ratesMeta && typeof c.ratesMeta === 'object' ? c.ratesMeta : null;
+    const ratesMeta = m && typeof m.at === 'string' && !Number.isNaN(Date.parse(m.at)) && Object.keys(rates).some(k => rateSrc[k])
+      ? { at: new Date(m.at).toISOString(), date: DATE_RE.test(String(m.date)) ? String(m.date) : '', src: String(m.src || '').replace(/[^a-z0-9.-]/gi, '').slice(0, 60) } : null;
     return {
+      ...(Object.keys(rateSrc).length ? { rateSrc } : {}),
+      ...(ratesMeta ? { ratesMeta } : {}),
+      ...(c.rateAuto === false ? { rateAuto: false } : {}),
       cur, rates, budgets, accounts,
       country: typeof c.country === 'string' && /^[A-Z]{2}$/.test(c.country) ? c.country : '',
       lang: LANGS.includes(c.lang) ? c.lang : '',
@@ -652,7 +697,7 @@
   }
 
   const api = {
-    SCHEMA, CURRENCIES, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
+    SCHEMA, CURRENCIES, ONLINE_CURS, applyOnlineRates, ratesStale, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
     monthTx, monthTotal, topExpenses,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
     currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, skipDue, AUTO_MAX, MAX_AMOUNT, mergeCfg, isDate, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, csvSep, localIso, cents, round2, budgetState, apportion, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
