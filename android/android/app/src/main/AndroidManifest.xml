@@ -38,6 +38,8 @@
         </provider>
     </application>
 
-    <!-- Aucune permission : l'application est 100 % locale (fichiers web embarqués, données dans la WebView).
-         INTERNET volontairement absente : la sauvegarde Google Drive est masquée dans l'APK. -->
+    <!-- Une seule permission : INTERNET, uniquement pour actualiser les taux de change en ligne (facultatif, désactivable dans les Réglages).
+         La requête ne contient aucune donnée de l'application ; le trafic non chiffré reste interdit (usesCleartextTraffic=false).
+         La sauvegarde Google Drive reste masquée dans l'APK. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 </manifest>

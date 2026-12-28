@@ -25,7 +25,7 @@ const ctxOpts = (o = {}) => ({ locale: 'fr-FR', timezoneId: 'Africa/Kinshasa', .
 async function open(ctx, url = base) {
   const p = await ctx.newPage();
   p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
-  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await p.route(/fonts\.(googleapis|gstatic)\.com|open\.er-api\.com|currency-api\.pages\.dev|cdn\.jsdelivr\.net/, r => r.abort());
   await p.goto(url);
   await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);
   if (await p.locator('#onb').isVisible()) {

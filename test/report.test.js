@@ -26,7 +26,7 @@ async function open(locale) {
   const ctx = await browser.newContext({ locale, timezoneId: 'Africa/Kinshasa' });
   const p = await ctx.newPage();
   p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
-  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await p.route(/fonts\.(googleapis|gstatic)\.com|open\.er-api\.com|currency-api\.pages\.dev|cdn\.jsdelivr\.net/, r => r.abort());
   await p.addInitScript(() => { window.__prints = []; window.print = () => { window.__prints.push({ rep: document.body.classList.contains('rep'), title: document.title, html: document.getElementById('report').innerHTML, css: (document.getElementById('repPage') || {}).textContent || '' }); }; });
   await p.goto(base);
   await p.waitForFunction(() => document.getElementById('local').textContent.length > 0);

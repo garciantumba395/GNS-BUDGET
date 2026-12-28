@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://open.er-api.com https://latest.currency-api.pages.dev https://cdn.jsdelivr.net; frame-src https://accounts.google.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>GNS Budget</title>
 <meta name="claude:search" content="Application de budget personnel : on enregistre revenus et dépenses, on fixe un budget mensuel par catégorie et on suit la consommation avec des barres de progression et un historique sur six mois. Style tableau de bord sobre, clair ou sombre. Aussi appelée suivi de dépenses ou gestionnaire de finances personnelles.">
 <meta name="description" content="Suivez vos comptes bancaires et mobile money, vos dépenses et vos budgets. Français / English.">
@@ -94,6 +94,7 @@ footer a{color:inherit}
 .empty{color:var(--muted);padding:10px 0}
 #settings .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 #rates{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+#rates label{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 8px;width:100%}#rates label input{flex:0 0 auto}#rates label small{flex-basis:100%;margin:-2px 0 0}
 #rateWarn{color:var(--bad);font-size:14px;margin:0 0 20px}
 /* Tableau de bord */
 #dash{margin-bottom:20px}
@@ -381,6 +382,9 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
         <h3 style="font:600 15px var(--body);margin:16px 0 0" data-i18n="settings.rates">Taux de change</h3>
         <p class="hint" data-i18n="settings.ratesHint"></p>
         <div id="rates"></div>
+        <div class="bar" style="margin-top:10px"><button type="button" id="ratesFetch" data-i18n="rates.fetch">Actualiser en ligne</button></div>
+        <label style="flex-direction:row;align-items:center;gap:8px;margin-top:8px"><input type="checkbox" id="ratesAuto" style="width:auto"><span data-i18n="rates.auto">Actualiser automatiquement quand je suis connecté</span></label>
+        <p class="hint" id="ratesInfo" role="status"></p>
         <h3 style="font:600 15px var(--body);margin:18px 0 0" data-i18n="cats.title">Catégories de dépenses</h3>
         <p class="hint" data-i18n="cats.hint"></p>
         <div id="catList"></div>
@@ -491,6 +495,7 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 <script src="lib.js"></script>
 <script src="catalog.js"></script>
 <script src="i18n.js"></script>
+<script src="rates.js"></script>
 <script src="report.js"></script>
 <script src="pdf.js"></script>
 <script src="storage.js"></script>
@@ -651,10 +656,40 @@ function renderRates(){
   box.replaceChildren(...(list.length?list.map(c=>{
     const d=L.unitsPerUsd(c,{...st.cfg.rates,[c]:undefined});
     const inp=el('input',{type:'number',min:0,step:'any',id:'rate-'+c,value:st.cfg.rates[c]||'',style:'width:130px',placeholder:Number.isFinite(d)?String(+d.toFixed(4)):'',ariaLabel:'1 USD = ? '+c});
-    inp.onchange=()=>{const r=+inp.value,rates={...st.cfg.rates};if(r>0)rates[c]=r;else delete rates[c];st.cfg.rates=rates;run(store.saveCfg(st.cfg));render()};
-    return el('label',{},'1 USD =',inp,' '+c)}):[el('span',{className:'hint',textContent:T('settings.noRates')})]));
+    inp.onchange=()=>{const r=+inp.value,rates={...st.cfg.rates},src={...(st.cfg.rateSrc||{})};if(r>0)rates[c]=r;else delete rates[c];delete src[c];st.cfg.rates=rates;if(Object.keys(src).length)st.cfg.rateSrc=src;else delete st.cfg.rateSrc;run(store.saveCfg(st.cfg));render()};
+    const tag=st.cfg.rates[c]?el('small',{className:'hint',textContent:T((st.cfg.rateSrc||{})[c]==='online'?'rates.tagOnline':'rates.tagManual')}):'';
+    return el('label',{},'1 USD =',inp,' '+c,tag)}):[el('span',{className:'hint',textContent:T('settings.noRates')})]));
+  renderRatesInfo();
   const miss=L.missingRates(st.cfg);
   $('rateWarn').hidden=!miss.length;$('rateWarn').textContent=miss.length?T('rates.missing',{list:miss.join(', ')}):''}
+
+function renderRatesInfo(){
+  const m=st.cfg.ratesMeta,when=m&&Date.parse(m.at)?new Date(m.at).toLocaleString(loc(),{dateStyle:'medium',timeStyle:'short'}):'';
+  if(!ratesMsg)$('ratesInfo').textContent=m&&when?T('rates.info',{date:m.date?dateStr(m.date):when,src:m.src||'—',when}):T('rates.infoNone');
+  $('ratesAuto').checked=st.cfg.rateAuto!==false}
+let ratesBusy=false,ratesMsg='',ratesLastTry=0;
+const ratesNeeded=()=>[...new Set([dcur(),...accs().map(a=>a.cur)])].filter(c=>c!=='USD');
+/* Taux en ligne : bouton (force = remplace aussi les taux saisis) ou automatique (jamais un taux saisi à la main). */
+async function refreshRates(force){
+  if(ratesBusy)return;
+  if(!force){if(navigator.onLine===false||Date.now()-ratesLastTry<10*60*1000||!L.ratesStale(st.cfg,ratesNeeded(),Date.now()))return}
+  ratesBusy=true;ratesLastTry=Date.now();const b=$('ratesFetch');b.disabled=true;
+  if(force){ratesMsg=T('rates.fetching');$('ratesInfo').textContent=ratesMsg}
+  try{
+    const f=await GNSRates.fetchRates();
+    const res=L.applyOnlineRates(st.cfg,f,{force});
+    st.cfg=res.cfg;run(store.saveCfg(st.cfg));
+    ratesMsg=force?(res.changed.length?T('rates.updated',{list:res.changed.map(x=>'1 USD = '+new Intl.NumberFormat(loc(),{maximumFractionDigits:4}).format(x.to)+' '+x.cur).join(' · ')}):T('rates.same')):'';   // l'automatique reste discret : la date des taux s'affiche en permanence
+    render();
+  }catch(e){
+    ratesMsg=force?T(navigator.onLine===false?'rates.offline':'rates.fail'):'';
+    renderRatesInfo()}
+  finally{ratesBusy=false;b.disabled=false;if(ratesMsg)$('ratesInfo').textContent=ratesMsg;ratesMsg=''}
+}
+$('ratesFetch').onclick=()=>refreshRates(true);
+$('ratesAuto').onchange=e=>{if(e.target.checked)delete st.cfg.rateAuto;else st.cfg.rateAuto=false;run(store.saveCfg(st.cfg));if(e.target.checked)refreshRates(false)};
+window.addEventListener('online',()=>refreshRates(false));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshRates(false)});
 
 const CLS={bank:'bk',mobile:'mm',cash:'cs',other:'ot'};
 const accs=()=>st.cfg.accounts||[];
@@ -1242,6 +1277,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   store.onChange(()=>resync().catch(console.error));   // un autre onglet a écrit : on relit
   applyRecurring();
   applyI18n();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();onbCheck();renderSec();
+  setTimeout(()=>refreshRates(false),1500);   // taux en ligne, sans bloquer l'ouverture
 })();
 </script>
 </body>

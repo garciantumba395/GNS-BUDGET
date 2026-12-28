@@ -36,7 +36,7 @@ async function open(ctx, init, opts = {}) {
   const page = autonav(await ctx.newPage());
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await page.route(/fonts\.(googleapis|gstatic)\.com|open\.er-api\.com|currency-api\.pages\.dev|cdn\.jsdelivr\.net/, r => r.abort());
   if (init) await page.addInitScript(init);
   await page.goto(base);
   await page.waitForFunction(() => document.getElementById('local').textContent.length > 0);
