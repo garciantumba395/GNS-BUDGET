@@ -94,6 +94,7 @@ footer a{color:inherit}
 .empty{color:var(--muted);padding:10px 0}
 #settings .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 #rates{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.smsl{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}.smsl li{border:1px solid var(--line,#d8d8de);border-radius:12px;padding:10px;display:grid;gap:6px}.smsl label{flex-direction:row;align-items:flex-start;gap:8px}.smsl input[type=checkbox]{width:auto;margin-top:3px}.smsl .flag{color:#b45309;font-size:.85em}.smsl select{width:100%}
 #rates label{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 8px;width:100%}#rates label input{flex:0 0 auto}#rates label small{flex-basis:100%;margin:-2px 0 0}
 #rateWarn{color:var(--bad);font-size:14px;margin:0 0 20px}
 /* Tableau de bord */
@@ -296,10 +297,12 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
             <button type="button" id="tInc" aria-pressed="false" data-i18n="tx.inc">Revenu</button>
             <button type="button" id="tTrf" aria-pressed="false" data-i18n="tx.trf">Virement</button>
           </div>
-          <details class="full" id="smsBox"><summary data-i18n="sms.title">Importer un SMS mobile money</summary>
-            <textarea id="smsText" rows="3" maxlength="1000" data-i18n-ph="sms.ph"></textarea>
-            <div class="bar" style="margin-top:8px"><button type="button" id="smsGo" data-i18n="sms.go">Analyser le SMS</button></div>
+          <details class="full" id="smsBox"><summary data-i18n="sms.title">Importer des SMS mobile money</summary>
+            <textarea id="smsText" rows="4" maxlength="20000" data-i18n-ph="sms.ph"></textarea>
+            <div class="bar" style="margin-top:8px"><button type="button" id="smsGo" data-i18n="sms.go">Analyser</button></div>
             <p class="hint" data-i18n="sms.hint"></p><p class="hint" id="smsRes" role="status"></p>
+            <ul id="smsList" class="smsl" hidden></ul>
+            <div class="bar" id="smsAct" hidden style="margin-top:8px"><button type="button" id="smsImport" style="font-weight:600"></button><button type="button" class="ghost" id="smsCancel" data-i18n="sms.cancel">Annuler</button></div>
           </details>
           <label><span id="amtLbl"></span><input id="amount" type="number" step="0.01" min="0" required inputmode="decimal"></label>
           <label><span data-i18n="tx.date">Date</span><input id="date" type="date" required></label>
@@ -496,6 +499,7 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 <script src="catalog.js"></script>
 <script src="i18n.js"></script>
 <script src="rates.js"></script>
+<script src="sms.js"></script>
 <script src="report.js"></script>
 <script src="pdf.js"></script>
 <script src="storage.js"></script>
@@ -1049,14 +1053,78 @@ $('recF').onsubmit=e=>{e.preventDefault();
   $('ramt').value='';$('rnote').value='';render()};
 
 /* ---------- Import d'un SMS : préremplit le formulaire, n'enregistre rien ---------- */
-$('smsGo').onclick=()=>{
+function smsLegacy(){
   const r=L.parseSms($('smsText').value);
   if(!r.ok){$('smsRes').textContent=T('sms.fail');return}
   if(r.type)st.type=r.type;fillCats();
   const match=accs().find(a=>a.cur===r.cur);if(match){$('acc').value=match.id}
   updTx();$('amount').value=r.amount;if(r.date)$('date').value=r.date;if(r.note)$('note').value=r.note;
   $('smsRes').textContent=T('sms.ok',{kind:r.type?T(r.type==='inc'?'sms.kindInc':'sms.kindExp'):T('sms.unknownType'),amount:fmtC(r.amount,r.cur)})+(match?'':' '+T('sms.noAcc',{cur:r.cur}));
-  $('amount').focus()};
+  $('amount').focus()}
+
+/* ---------- Import d'SMS d'opérateurs : lecture sur l'appareil, vérification, puis enregistrement ---------- */
+let smsRows=[];
+const PROV_KEY={'M-Pesa':'mpesa','Orange Money':'orange','Airtel Money':'airtel','Equity BCDC':'equity'};
+const alnum=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const smsAccs=it=>accs().filter(a=>a.cur===it.cur);
+function smsGuess(it){const k=PROV_KEY[it.provider],c=smsAccs(it);const m=c.find(a=>alnum(a.provider).includes(k)||alnum(a.name).includes(k));return m?m.id:(c.length===1?c[0].id:'')}
+function hideSmsReview(){smsRows=[];$('smsList').hidden=true;$('smsList').textContent='';$('smsAct').hidden=true}
+function smsCount(){const n=smsRows.filter(r=>r.on&&r.acc).length;$('smsImport').textContent=T('sms.importN',{n});$('smsImport').disabled=!n}
+function showSmsReview(b){
+  const keys=GNSSms.existingKeys(st.tx);
+  smsRows=b.items.map(it=>{const done=keys.has(GNSSms.keyOf(it)),acc=smsGuess(it);return{it,acc,done,on:!done&&!it.dup&&!!acc}});
+  const list=$('smsList');list.textContent='';
+  smsRows.forEach((r,i)=>{
+    const it=r.it,cands=smsAccs(it);
+    const cb=el('input',{type:'checkbox',id:'smsOn'+i,checked:r.on,disabled:!cands.length});
+    cb.onchange=()=>{r.on=cb.checked;smsCount()};
+    const when=it.date?dateStr(it.date)+(it.time?' '+it.time:''):T('sms.noDateShort');
+    const head=el('span',{},el('b',{textContent:T(it.type==='inc'?'sms.rowInc':'sms.rowExp')+' · '+fmtC(it.amount,it.cur)}),
+      it.fee>0?' '+T('sms.plusFee',{fee:fmtC(it.fee,it.cur)}):'');
+    const sub=el('span',{className:'hint',textContent:[it.provider,when,it.who].filter(Boolean).join(' · ')+(it.balance!=null?' · '+T('sms.balAfter',{bal:fmtC(it.balance,it.cur)}):'')});
+    const flags=[];
+    if(r.done)flags.push(T('sms.f.done'));if(it.dup)flags.push(T('sms.f.'+it.dup));
+    if(it.review==='mpesaFee')flags.push(T('sms.f.mpesaFee',{amount:fmtC(it.amount,it.cur),extra:fmtC(it.extra,it.cur)}));
+    if(it.review==='noDate')flags.push(T('sms.f.noDate'));if(it.review==='unseen')flags.push(T('sms.f.unseen'));
+    if(!cands.length)flags.push(T('sms.f.noAcc',{cur:it.cur}));
+    const sel=el('select',{id:'smsAcc'+i,'aria-label':T('tx.account')},el('option',{value:'',textContent:T('sms.pickAcc')}),...cands.map(a=>el('option',{value:a.id,textContent:a.name,selected:a.id===r.acc})));
+    sel.onchange=()=>{r.acc=sel.value;if(!r.acc){r.on=false;cb.checked=false}smsCount()};
+    const li=el('li',{},el('label',{},cb,el('span',{},head,el('br'),sub)),cands.length?sel:'',...flags.map(f=>el('span',{className:'flag',textContent:'⚠ '+f})));
+    list.append(li)});
+  list.hidden=false;$('smsAct').hidden=false;smsCount();
+  $('smsRes').textContent=T('sms.found',{n:smsRows.length})+(b.skipped.length?' '+T('sms.skipped',{n:b.skipped.length}):'')+(b.unknown?' '+T('sms.unknown',{n:b.unknown}):'')}
+function smsBalanceCheck(rows,all){
+  const best={};
+  rows.forEach(r=>{const it=r.it;if(it.balance==null)return;const k=r.acc,cur=best[k],key=(it.date||'')+(it.time||'');if(!cur||key>=cur.key)best[k]={key,it}});
+  return Object.entries(best).map(([id,{it}])=>{const a=accs().find(x=>x.id===id);if(!a)return'';
+    const upTo=it.date||todayIso(),app=L.balance(a,st.tx.filter(t=>t.date<=upTo)),diff=Math.round((app-it.balance)*1000)/1000;
+    return Math.abs(diff)<0.01?T('sms.balOk',{acc:a.name}):T('sms.balDiff',{acc:a.name,app:fmtC(app,a.cur),sms:fmtC(it.balance,a.cur),diff:fmtC(diff,a.cur)})}).filter(Boolean).join(' ')}
+$('smsImport').onclick=()=>{
+  const rows=smsRows.filter(r=>r.on&&r.acc);if(!rows.length)return;
+  const made=[];
+  for(const r of rows){const it=r.it,date=it.date||todayIso();
+    const base={type:it.type,date,acc:r.acc};
+    const main=L.sanitizeTx({id:L.newId(),...base,amount:it.amount,cat:it.type==='inc'?'otherIncome':'other',note:GNSSms.noteOf(it)});
+    if(main)made.push(main);
+    if(main&&it.fee>0){const f=L.sanitizeTx({id:L.newId(),type:'exp',date,acc:r.acc,amount:it.fee,cat:'other',note:GNSSms.feeNoteOf(it)});if(f)made.push(f)}}
+  if(!made.length)return;
+  for(const t of made){st.tx.push(t);run(store.put(t),()=>{st.tx=st.tx.filter(x=>x.id!==t.id);$('smsRes').textContent=T('err.saveTx');render()})}
+  GNSStorage.persistence().then(refreshBanner);
+  st.month=monthOf(made.slice().sort((a,b)=>a.date<b.date?1:-1)[0]);
+  const chk=smsBalanceCheck(rows);
+  $('smsText').value='';hideSmsReview();render();
+  $('smsRes').textContent=T('sms.done',{n:made.length})+(chk?' '+chk:'')};
+$('smsCancel').onclick=()=>{hideSmsReview();$('smsRes').textContent=''};
+$('smsGo').onclick=()=>{
+  hideSmsReview();
+  const b=GNSSms.parseBatch($('smsText').value);
+  if(b.items.length){showSmsReview(b);return}
+  if(b.skipped.length&&!b.unknown){$('smsRes').textContent=T(b.skipped.includes('failed')?'sms.skipFailed':'sms.skipInfo');return}
+  smsLegacy()};
+/* Partage depuis l'application Messages (APK) : le texte arrive ici, il est analysé, rien n'est enregistré avant confirmation. */
+function openSmsImport(text){goView('ops');$('smsBox').open=true;$('smsText').value=String(text).slice(0,20000);$('smsGo').click();$('smsBox').scrollIntoView({block:'start'})}
+function takeShared(){try{const g=window.GNSShare,t=g&&typeof g.takeShared==='function'&&g.takeShared();if(t)openSmsImport(t)}catch(e){}}
+window.addEventListener('gns-share',takeShared);
 
 /* ---------- Verrouillage par code ---------- */
 let pinRec=null,lockFails=0,lockUntil=0,hiddenAt=0;
@@ -1277,7 +1345,8 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   store.onChange(()=>resync().catch(console.error));   // un autre onglet a écrit : on relit
   applyRecurring();
   applyI18n();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();onbCheck();renderSec();
-  setTimeout(()=>refreshRates(false),1500);   // taux en ligne, sans bloquer l'ouverture
+  setTimeout(()=>refreshRates(false),1500);
+  takeShared();   // taux en ligne, sans bloquer l'ouverture
 })();
 </script>
 </body>

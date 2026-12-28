@@ -172,3 +172,16 @@ test('manifeste Android : INTERNET est la seule permission (taux en ligne), traf
   assert.match(x, /android:usesCleartextTraffic="false"/);
   assert.match(x, /android:allowBackup="false"/);
 });
+
+test('partage de SMS (APK) : filtre ACTION_SEND text/plain, pont natif minimal, aucune permission supplémentaire', () => {
+  const dir = path.join(ROOT, 'android/android/app/src/main');
+  const x = fs.readFileSync(path.join(dir, 'AndroidManifest.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  assert.match(x, /<action android:name="android\.intent\.action\.SEND"\s*\/>[\s\S]*?<data android:mimeType="text\/plain"\s*\/>/);
+  assert.deepEqual([...x.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map(m => m[1]), ['android.permission.INTERNET'], 'pas de permission SMS');
+  const j = fs.readFileSync(path.join(dir, 'java/app/gnsbudget/MainActivity.java'), 'utf8');
+  assert.match(j, /addJavascriptInterface\(new ShareBridge\(\), "GNSShare"\)/);
+  assert.equal((j.match(/@JavascriptInterface/g) || []).length, 1, 'une seule méthode exposée à la page');
+  assert.match(j, /takeShared/);
+  assert.doesNotMatch(j, /READ_SMS|content:\/\/sms/);
+  assert.ok(require('../android/build-www.js').FILES.includes('sms.js'));
+});
