@@ -45,8 +45,13 @@
         </provider>
     </application>
 
-    <!-- Une seule permission : INTERNET, uniquement pour actualiser les taux de change en ligne (facultatif, désactivable dans les Réglages).
-         La requête ne contient aucune donnée de l'application ; le trafic non chiffré reste interdit (usesCleartextTraffic=false).
+    <!-- Deux permissions seulement :
+         INTERNET : actualiser les taux de change en ligne (facultatif, désactivable dans les Réglages) et la synchronisation directe entre appareils.
+           La requête de taux ne contient aucune donnée de l'application ; le trafic non chiffré reste interdit (usesCleartextTraffic=false).
+         CAMERA : lire le QR d'appairage de la synchronisation, uniquement quand l'utilisateur appuie sur « Scanner » (demande à ce moment-là ;
+           refusée, le code peut être collé à la place). Aucune image n'est enregistrée ni envoyée. La caméra n'est PAS requise pour installer l'application.
          La sauvegarde Google Drive reste masquée dans l'APK. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

@@ -166,9 +166,10 @@ test('navigateur : le bouton PDF imprime toujours (pas de pdf.js)', async () => 
   await p.context().close();
 });
 
-test('manifeste Android : INTERNET est la seule permission (taux en ligne), trafic non chiffré interdit, pas de sauvegarde cloud', () => {
+test('manifeste Android : seulement INTERNET (taux, synchronisation) et CAMERA (QR, facultative), trafic non chiffré interdit, pas de sauvegarde cloud', () => {
   const x = fs.readFileSync(path.join(ROOT, 'android/android/app/src/main/AndroidManifest.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
-  assert.deepEqual([...x.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map(m => m[1]), ['android.permission.INTERNET']);
+  assert.deepEqual([...x.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map(m => m[1]), ['android.permission.INTERNET', 'android.permission.CAMERA']);
+  assert.match(x, /<uses-feature android:name="android\.hardware\.camera" android:required="false"\s*\/>/, 'l\'appli s\'installe aussi sans caméra');
   assert.match(x, /android:usesCleartextTraffic="false"/);
   assert.match(x, /android:allowBackup="false"/);
 });
@@ -177,7 +178,7 @@ test('partage de SMS (APK) : filtre ACTION_SEND text/plain, pont natif minimal, 
   const dir = path.join(ROOT, 'android/android/app/src/main');
   const x = fs.readFileSync(path.join(dir, 'AndroidManifest.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
   assert.match(x, /<action android:name="android\.intent\.action\.SEND"\s*\/>[\s\S]*?<data android:mimeType="text\/plain"\s*\/>/);
-  assert.deepEqual([...x.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map(m => m[1]), ['android.permission.INTERNET'], 'pas de permission SMS');
+  assert.deepEqual([...x.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map(m => m[1]), ['android.permission.INTERNET', 'android.permission.CAMERA'], 'pas de permission SMS');
   const j = fs.readFileSync(path.join(dir, 'java/app/gnsbudget/MainActivity.java'), 'utf8');
   assert.match(j, /addJavascriptInterface\(new ShareBridge\(\), "GNSShare"\)/);
   assert.equal((j.match(/@JavascriptInterface/g) || []).length, 1, 'une seule méthode exposée à la page');
