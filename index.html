@@ -388,6 +388,22 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
         <div class="bar" style="margin-top:10px"><button type="button" id="ratesFetch" data-i18n="rates.fetch">Actualiser en ligne</button></div>
         <label style="flex-direction:row;align-items:center;gap:8px;margin-top:8px"><input type="checkbox" id="ratesAuto" style="width:auto"><span data-i18n="rates.auto">Actualiser automatiquement quand je suis connecté</span></label>
         <p class="hint" id="ratesInfo" role="status"></p>
+        <h3 style="font:600 15px var(--body);margin:18px 0 0" data-i18n="sync.title">Synchroniser mes appareils</h3>
+        <p class="hint" data-i18n="sync.hint"></p>
+        <div class="bar" id="syncBtns"><button type="button" id="syncStart" data-i18n="sync.start">Afficher mon code</button><button type="button" id="syncJoin" data-i18n="sync.join">Rejoindre</button></div>
+        <label style="flex-direction:row;align-items:center;gap:8px;margin-top:8px"><input type="checkbox" id="syncStun" style="width:auto"><span data-i18n="sync.stun"></span></label>
+        <div id="syncBox" hidden style="margin-top:10px">
+          <p class="hint" id="syncStep" role="status"></p>
+          <div id="syncMineW" hidden><canvas id="syncQr" style="display:block;margin:0 auto;max-width:100%;height:auto;border-radius:8px;background:#fff" role="img" data-i18n-aria="sync.qrAria"></canvas>
+            <textarea id="syncMine" rows="3" readonly style="width:100%;margin-top:8px;font:12px/1.3 ui-monospace,monospace" data-i18n-aria="sync.mineAria"></textarea>
+            <div class="bar"><button type="button" id="syncCopy" data-i18n="sync.copy">Copier le code</button></div></div>
+          <div id="syncTheirsW" hidden><video id="syncVideo" playsinline muted hidden style="display:block;margin:0 auto 8px;max-width:100%;border-radius:8px"></video>
+            <textarea id="syncTheirs" rows="3" style="width:100%;font:12px/1.3 ui-monospace,monospace" data-i18n-ph="sync.paste" data-i18n-aria="sync.theirsAria"></textarea>
+            <div class="bar"><button type="button" id="syncScan" data-i18n="sync.scan">Scanner avec la caméra</button><button type="button" id="syncUse" data-i18n="sync.validate">Valider le code</button></div></div>
+          <div class="bar"><button type="button" id="syncGo" hidden data-i18n="sync.go">Synchroniser</button><button type="button" class="ghost" id="syncCancel" data-i18n="sync.cancel">Annuler</button></div>
+        </div>
+        <p class="err" id="syncErr" role="alert"></p>
+        <p class="hint" id="syncInfo" role="status"></p>
         <h3 style="font:600 15px var(--body);margin:18px 0 0" data-i18n="cats.title">Catégories de dépenses</h3>
         <p class="hint" data-i18n="cats.hint"></p>
         <div id="catList"></div>
@@ -500,6 +516,8 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 <script src="i18n.js"></script>
 <script src="rates.js"></script>
 <script src="sms.js"></script>
+<script src="qr.js"></script>
+<script src="sync.js"></script>
 <script src="report.js"></script>
 <script src="pdf.js"></script>
 <script src="storage.js"></script>
@@ -1149,7 +1167,7 @@ $('lockForgot').onclick=()=>{$('forgotBox').hidden=false;$('lockForgot').hidden=
 $('forgotNo').onclick=()=>{$('forgotBox').hidden=true;$('lockForgot').hidden=false;$('lpin').focus()};
 $('forgotGo').onclick=async()=>{
   if($('forgotWord').value.trim().toLowerCase()!==T('lock.eraseWord').toLowerCase()){$('forgotErr').textContent=T('lock.forgotBadWord',{word:T('lock.eraseWord')});$('forgotWord').focus();return}
-  await store.replaceAll({cfg:L.defaultCfg(),tx:[]});await store.setMeta('pin',null);await store.setMeta('undo',null);await store.setMeta('lockstate',null);
+  await store.replaceAll({cfg:L.defaultCfg(),tx:[]});await store.setMeta('pin',null);await store.setMeta('undo',null);await store.setMeta('syncpeers',null);await store.setMeta('lockstate',null);
   lockFails=0;lockUntil=0;$('forgotBox').hidden=true;$('lockForgot').hidden=false;$('forgotWord').value='';
   pinRec=null;undoSnap=null;st.cfg=L.defaultCfg();st.tx=[];$('lock').hidden=true;
   $('onb1').hidden=false;$('onb2').hidden=true;onbCheck();refreshAll();renderSec()};
@@ -1215,18 +1233,146 @@ async function readBackup(text,ph){
   if(GNSCrypto.isEncrypted(o)){if(ph==null)ph=$('pass').value;if(!ph)throw new Error('need-pass');text=await GNSCrypto.decrypt(o,ph);readWasEnc=true}
   return L.parseBackup(text)}
 
-function showUndo(){$('undo').hidden=!undoSnap;if(undoSnap)$('undo').textContent=T('undo.label',{date:dateStr(undoSnap.at)})}
+/* ---------- Synchronisation entre mes appareils (pair à pair, QR ou texte ; logique pure dans sync.js) ---------- */
+let sy=null;   // session en cours : {link, cancel, finish, stopScan, ...}
+const syErr=k=>{$('syncErr').textContent=k?T(k):''};
+const syStep=(k,p)=>{$('syncStep').textContent=k?T(k,p):''};
+async function syDev(){let d=await store.getMeta('syncdev');if(!d||!d.id){d={id:L.newId()+L.newId(),name:'GNS-'+Math.random().toString(36).slice(2,6).toUpperCase()};await store.setMeta('syncdev',d)}return d}
+function syShowInfo(){run((async()=>{const p=(await store.getMeta('syncpeers'))||{};const last=Object.values(p).sort((a,b)=>String(b.at).localeCompare(String(a.at)))[0];
+  $('syncInfo').textContent=last?T('sync.last',{date:dateStr(last.at),name:last.name}):''})())}
+function syStopScan(){if(sy&&sy.stopScan){sy.stopScan();sy.stopScan=null}}
+function syReset(msgKey){
+  if(sy){syStopScan();try{if(sy.cancel)sy.cancel()}catch(e){}try{if(sy.link)sy.link.close()}catch(e){}}
+  sy=null;$('syncBox').hidden=true;$('syncMineW').hidden=true;$('syncTheirsW').hidden=true;$('syncGo').hidden=true;$('syncBtns').hidden=false;$('syncStun').parentElement.hidden=false;
+  $('syncMine').value='';$('syncTheirs').value='';syStep('');syErr(msgKey||'')}
+function syBegin(){
+  if(!window.RTCPeerConnection){syErr('sync.err.nortc');return false}
+  syReset();sy={};$('syncInfo').textContent='';$('syncBox').hidden=false;$('syncBtns').hidden=true;$('syncStun').parentElement.hidden=true;return true}
+function syShowMine(code){
+  $('syncMine').value=code;$('syncMineW').hidden=false;
+  const qr=GNSQR.encode(code,'L');GNSQR.toCanvas($('syncQr'),qr,Math.max(3,Math.floor(340/(qr.size+8))));$('syncQr').style.width=Math.min(320,$('syncQr').width)+'px'}
+function syDone(msg){   // fin normale : l'interface se referme, le canal reste ouvert un instant pour que l'autre appareil termine
+  syStopScan();sy=null;$('syncBox').hidden=true;$('syncMineW').hidden=true;$('syncTheirsW').hidden=true;$('syncGo').hidden=true;$('syncBtns').hidden=false;$('syncStun').parentElement.hidden=false;
+  $('syncMine').value='';$('syncTheirs').value='';syStep('');syErr('');$('syncInfo').textContent=msg}
+function syFail(e){
+  const m=e&&e.message;if(!sy)return;
+  const key=m==='format'?'sync.err.format':m==='role'?'sync.err.role':m==='timeout'?'sync.err.timeout':m==='schema'?'sync.err.schema':m==='save'?'sync.err.save':m==='peer'||m==='trop-gros'?'sync.err.peer':'sync.err.timeout';
+  const keepBox=m==='format'||m==='role';
+  if(keepBox){syErr(key);return}   // mauvais code collé : on laisse corriger
+  syReset(key)}
+$('syncCancel').onclick=()=>syReset(sy&&sy.linked?'sync.err.cancel':'');
+$('syncCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('syncMine').value);syErr('');$('syncInfo').textContent=T('sync.copied')}catch(e){$('syncMine').select()}};
+$('syncStart').onclick=async()=>{
+  if(!syBegin())return;const mine=sy;
+  try{
+    syStep('sync.s.connecting');
+    const o=await GNSSync.startOffer({stun:$('syncStun').checked});
+    if(sy!==mine){o.cancel();return}
+    mine.cancel=o.cancel;mine.role='o';mine.finishWith=async t=>{syStep('sync.s.connecting');return o.finish(t)};
+    syShowMine(o.code);$('syncTheirsW').hidden=false;$('syncStep').textContent=T('sync.s.show')+' '+T('sync.s.theirs')
+  }catch(e){syFail(e)}};
+$('syncJoin').onclick=()=>{
+  if(!syBegin())return;
+  sy.role='a';$('syncTheirsW').hidden=false;syStep('sync.s.join')};
+$('syncUse').onclick=async()=>{
+  const mine=sy;if(!mine)return;syErr('');syStopScan();
+  const text=$('syncTheirs').value;
+  try{
+    GNSSync.decodeCode(text);   // contrôle immédiat : un mauvais code est signalé sans rien lancer
+    if(mine.role==='o'){
+      $('syncTheirsW').hidden=true;
+      const link=await mine.finishWith(text);if(sy!==mine){link.close();return}
+      sySession(link,mine)
+    }else{
+      syStep('sync.s.connecting');
+      const a=await GNSSync.acceptOffer(text,{stun:$('syncStun').checked});if(sy!==mine){a.cancel();return}
+      mine.cancel=a.cancel;$('syncTheirsW').hidden=true;syShowMine(a.code);syStep('sync.s.answer');
+      const link=await a.ready;if(sy!==mine){link.close();return}
+      sySession(link,mine)}
+  }catch(e){syFail(e)}};
+async function syScanCam(){
+  const mine=sy;if(!mine)return;syErr('');
+  try{
+    if(!window.jsQR)await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='jsqr.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('cam');
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    if(sy!==mine){stream.getTracks().forEach(t=>t.stop());return}
+    const v=$('syncVideo');v.srcObject=stream;v.hidden=false;await v.play();
+    const cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});let on=true;
+    mine.stopScan=()=>{on=false;stream.getTracks().forEach(t=>t.stop());v.srcObject=null;v.hidden=true};
+    const tick=()=>{if(!on)return;
+      if(v.readyState>=2&&v.videoWidth){const w=Math.min(720,v.videoWidth),h=Math.round(w*v.videoHeight/v.videoWidth);cv.width=w;cv.height=h;g.drawImage(v,0,0,w,h);
+        const r=window.jsQR(g.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'});
+        if(r&&r.data&&r.data.indexOf('GNS1.')===0){$('syncTheirs').value=r.data;syStopScan();$('syncUse').click();return}}
+      setTimeout(tick,120)};
+    tick()
+  }catch(e){syStopScan();syErr('sync.err.camera')}}
+$('syncScan').onclick=syScanCam;
+
+/* Échange sur le canal ouvert : bonjour → code de contrôle → accord des deux côtés → instantanés → fusion → fin. */
+async function sySession(link,s){
+  s.link=link;s.linked=true;$('syncMineW').hidden=true;$('syncTheirsW').hidden=true;syStep('sync.s.connecting');
+  const dc=link.dc,push=GNSSync.assembler(),me=await syDev();
+  let peer=null,myOk=false,peerOk=false,sentSnap=false,mySnap=null,remoteSnap=null,finished=false,peerFin=false;
+  const send=o=>GNSSync.sendObj(dc,o);
+  const stop=e=>{if(finished||sy!==s)return;finished=true;syFail(e)};
+  const maybeSnap=async()=>{
+    if(!(myOk&&peerOk&&peer)||sentSnap)return;sentSnap=true;syStep('sync.s.exchange');$('syncGo').hidden=true;
+    const d=await store.read();mySnap=JSON.parse(JSON.stringify({cfg:d.cfg,tx:d.tx}));
+    await send({t:'snap',schema:L.SCHEMA,cfg:mySnap.cfg,tx:mySnap.tx});await maybeMerge()};
+  let merging=false;
+  const maybeMerge=async()=>{
+    if(!mySnap||!remoteSnap||finished||merging)return;merging=true;
+    const peers=(await store.getMeta('syncpeers'))||{},rec=peers[peer.id];
+    const agreed=GNSSync.reconcile(rec?{tx:rec.tx,cfg:rec.cfg}:null,mySnap,remoteSnap,me,peer);
+    let out;
+    try{out=await store.transform(cur=>{const r=GNSSync.applyAgreed(mySnap,{cfg:cur.cfg,tx:cur.tx},agreed);const m=L.migrate({schema:L.SCHEMA,cfg:r.cfg,tx:r.tx});return {cfg:m.cfg,tx:m.tx}})}
+    catch(e){throw new Error('save')}
+    const stats=GNSSync.diffStats(mySnap,agreed);
+    const snap={at:new Date().toISOString(),cfg:mySnap.cfg,tx:mySnap.tx,sync:true};
+    const changed=stats.added||stats.removed||stats.changed||stats.cfg;
+    if(changed){undoSnap=snap;run(store.setMeta('undo',snap));showUndo()}
+    peers[peer.id]={name:peer.name,at:new Date().toISOString(),...GNSSync.makeBase(agreed)};
+    await store.setMeta('syncpeers',peers);
+    st.cfg=out.cfg;st.tx=out.tx;refreshAll();
+    finished=true;
+    await send({t:'fin'});
+    setTimeout(()=>{try{link.close()}catch(e){}},1500);
+    const msg=changed?T('sync.done',{name:peer.name,added:stats.added,removed:stats.removed,changed:stats.changed})+(stats.cfg?T('sync.doneCfg'):''):T('sync.doneNone',{name:peer.name});
+    syDone(msg)};
+  const onMsg=async ev=>{
+    try{
+      const m=push(typeof ev.data==='string'?ev.data:'');if(!m)return;
+      if(m.t==='hello'){
+        if(m.v!==1||m.schema!==L.SCHEMA)throw new Error('schema');
+        if(typeof m.id!=='string'||m.id.length<8||m.id.length>64||m.id===me.id)throw new Error('peer');
+        peer={id:m.id,name:String(m.name||'').replace(/[^\w .-]/g,'').slice(0,24)||'Appareil'};
+        const code=await GNSSync.checkCode(link.localFp,link.remoteFp);
+        syStep('sync.s.check',{code});$('syncGo').hidden=false;await maybeSnap()
+      }else if(m.t==='ok'){peerOk=true;await maybeSnap()}
+      else if(m.t==='snap'){
+        if(m.schema!==L.SCHEMA||!Array.isArray(m.tx)||!m.cfg||typeof m.cfg!=='object')throw new Error('peer');
+        let d;try{d=L.migrate({schema:m.schema,cfg:m.cfg,tx:m.tx})}catch(e){throw new Error('peer')}
+        remoteSnap={cfg:d.cfg,tx:d.tx};await maybeMerge()
+      }else if(m.t==='fin'){peerFin=true}
+    }catch(e){stop(e)}};
+  link.attach(onMsg);
+  dc.onclose=()=>{if(!finished&&sy===s)stop(new Error('timeout'))};
+  $('syncGo').onclick=async()=>{myOk=true;$('syncGo').hidden=true;syStep('sync.s.wait');try{await send({t:'ok'});await maybeSnap()}catch(e){stop(e)}};
+  try{await send({t:'hello',v:1,schema:L.SCHEMA,id:me.id,name:me.name})}catch(e){stop(e)}}
+
+function showUndo(){$('undo').hidden=!undoSnap;if(undoSnap)$('undo').textContent=T(undoSnap.sync?'undo.labelSync':'undo.label',{date:dateStr(undoSnap.at)})}
 async function applyRestore(d,label){
   const fresh=await store.read();   // l'annulation reprend l'état réel du stockage, pas celui d'un onglet périmé
   const snap={at:new Date().toISOString(),cfg:fresh.cfg,tx:fresh.tx};
   await store.replaceAll(d);
   if(d.dropped&&d.dropped.length){await store.setMeta('dropped',d.dropped);showDropped(d.dropped)}
-  st.cfg=d.cfg;st.tx=d.tx;undoSnap=snap;run(store.setMeta('undo',snap));showUndo();if(readWasEnc&&!encBackups)setEnc(true);
+  st.cfg=d.cfg;st.tx=d.tx;undoSnap=snap;run(store.setMeta('undo',snap));run(store.setMeta('syncpeers',null));showUndo();if(readWasEnc&&!encBackups)setEnc(true);
   bs(T('bk.restoredMsg',{label,n:d.tx.length,a:d.cfg.accounts.length}));refreshAll();bs(T('bk.restoredMsg',{label,n:d.tx.length,a:d.cfg.accounts.length}))}
 $('undo').onclick=async()=>{
   if(!undoSnap)return;
   try{await store.replaceAll({cfg:undoSnap.cfg,tx:undoSnap.tx})}catch(e){bs(T('undo.fail'));return}
-  st.cfg=undoSnap.cfg;st.tx=undoSnap.tx;undoSnap=null;run(store.setMeta('undo',null));showUndo();refreshAll();bs(T('undo.done'))};
+  st.cfg=undoSnap.cfg;st.tx=undoSnap.tx;undoSnap=null;run(store.setMeta('undo',null));run(store.setMeta('syncpeers',null));showUndo();refreshAll();bs(T('undo.done'))};
 
 $('bak').onclick=async()=>{
   try{
@@ -1332,7 +1478,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
       if(n)n.addEventListener('statechange',()=>{if(n.state==='installed'&&navigator.serviceWorker.controller)offerUpdate()})})}).catch(()=>{})}
 (async()=>{
   $('date').value=todayIso();curDay=todayIso();
-  applyI18n();fillSettings();fillProv();fillCats();showDState();render();
+  applyI18n();fillSettings();fillProv();fillCats();showDState();syShowInfo();render();
   store=await GNSStorage.open();
   try{pinRec=await store.getMeta('pin')||null}catch(e){pinRec=null}
   if(pinRec){await loadLockState();lockNow()}
