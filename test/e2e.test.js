@@ -265,7 +265,9 @@ test('Drive : les modifications suivantes sont envoyées automatiquement', async
   await addTx(a.p, { type: 'exp', acc: 'Rawbank USD', amount: 7, });
   await a.p.waitForFunction(() => true);
   const deadline = Date.now() + 5000;
-  while (drive.writes === before && Date.now() < deadline) await new Promise(r => setTimeout(r, 100));
+  // Une sauvegarde automatique encore en attente (déclenchée par le scénario) peut arriver avant celle de la dernière opération : on attend celle qui la contient.
+  const nTx = () => { try { return JSON.parse(drive.text).tx.length; } catch (e) { return 0; } };
+  while ((drive.writes === before || nTx() < 3) && Date.now() < deadline) await new Promise(r => setTimeout(r, 100));
   assert.ok(drive.writes > before, 'aucune sauvegarde automatique reçue');
   assert.equal(JSON.parse(drive.text).tx.length, 3);
   await a.ctx.close();

@@ -16,7 +16,11 @@ async function ensure(page, sel) {
         try { e = document.querySelector(c); } catch (x) { continue; }
         if (!e) continue;
         const v = e.closest('.view');
-        if (v && v.hidden && typeof showView === 'function') showView(v.dataset.view, false);
+        if (v && v.hidden && typeof showView === 'function') {
+          showView(v.dataset.view, false);
+          // Aligne l'adresse sans déclencher hashchange : un hashchange en retard (machine lente) ne doit pas ramener l'ancienne section.
+          try { history.replaceState(null, '', '#' + v.dataset.view); } catch (x) { /* about:blank, etc. */ }
+        }
         return;
       }
     }, sel);
