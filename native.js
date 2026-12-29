@@ -78,7 +78,35 @@
     return true;
   }
 
-  const api = { isNative, safeName, install };
+
+  /* Rappels de dettes : notifications locales programmées (@capacitor/local-notifications). Rien ne quitte l'appareil. */
+  const LN = w => (isNative(w) && w.Capacitor.Plugins && w.Capacitor.Plugins.LocalNotifications) || null;
+  const notifSupported = w => !!LN(w);
+  /* Identifiant entier positif (31 bits) stable pour une clé « idDette:décalage ». */
+  function notifId(key) {
+    let h = 2166136261;
+    for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 1) || 1;
+  }
+  async function notifPermission(w, ask) {
+    const P = LN(w); if (!P) return 'unsupported';
+    let r = await P.checkPermissions();
+    if (r.display === 'prompt' || r.display === 'prompt-with-rationale') { if (!ask) return 'prompt'; r = await P.requestPermissions(); }
+    return r.display === 'granted' ? 'granted' : 'denied';
+  }
+  /* Remplace TOUS les rappels programmés par la liste donnée : [{key, at (ms), title, body}]. Retourne le nombre programmé. */
+  async function notifSchedule(w, items, channelName) {
+    const P = LN(w); if (!P) return 0;
+    const pending = await P.getPending();
+    if (pending && pending.notifications && pending.notifications.length) await P.cancel({ notifications: pending.notifications.map(n => ({ id: n.id })) });
+    if (!items.length) return 0;
+    try { await P.createChannel({ id: 'debts', name: channelName || 'Debts', importance: 3 }); } catch (e) { /* canal déjà créé */ }
+    await P.schedule({ notifications: items.map(i => ({ id: notifId(i.key), title: i.title, body: i.body, schedule: { at: new Date(i.at), allowWhileIdle: true }, channelId: 'debts' })) });
+    return items.length;
+  }
+  async function notifCancelAll(w) { return notifSchedule(w, []); }
+
+  const api = { isNative, safeName, install, notifSupported, notifId, notifPermission, notifSchedule, notifCancelAll };
   if (root) root.GNSNative = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root && root.document) install(root);

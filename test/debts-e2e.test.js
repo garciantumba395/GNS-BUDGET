@@ -26,7 +26,7 @@ const flat = s => s.replace(/[\s\u00a0\u202f]/g, '');
 const iso = off => { const d = new Date(); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
 async function open(ctx0) {
-  const ctx = ctx0 || await browser.newContext({ locale: 'fr-FR', timezoneId: 'Africa/Kinshasa' });
+  const ctx = ctx0 || await browser.newContext({ locale: 'fr-FR', timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone });
   const p = await ctx.newPage();
   p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com|open\.er-api\.com|currency-api\.pages\.dev|cdn\.jsdelivr\.net/, r => r.abort());
@@ -134,7 +134,7 @@ test('dettes : prêt en retard, fiche par personne, remboursement partiel puis t
 });
 
 test('dettes : en anglais, et une sauvegarde puis restauration conserve les dettes', async () => {
-  const ctx = await browser.newContext({ locale: 'en-US', timezoneId: 'Africa/Kinshasa' });
+  const ctx = await browser.newContext({ locale: 'en-US', timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone });
   const p = await open(ctx);
   await p.click('#tabs a[data-tab="accounts"]');
   assert.match(await p.textContent('#dcard h2'), /Debts and loans/);

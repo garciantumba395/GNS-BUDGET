@@ -704,6 +704,26 @@
     list.sort((a, b) => (b.open > 0) - (a.open > 0) || Math.abs(b.net) - Math.abs(a.net) || a.name.localeCompare(b.name));
     return { cur: to, lent: round2(lent), borrowed: round2(borrowed), net: round2(lent - borrowed), people: list, missing: [...missing] };
   }
+
+  /* Rappels de dettes (notifications locales de l'APK) : jours où prévenir pour chaque dette non soldée ayant une échéance :
+     3 jours avant, le jour même, puis 1, 3 et 7 jours après si elle n'est toujours pas soldée. Seuls les jours à venir (aujourd'hui compris) sont retenus ;
+     l'heure et la liste sont recalculées à chaque ouverture de l'application. Fonction pure : le texte et l'heure sont décidés par l'appelant. */
+  const REMIND_OFFSETS = [-3, 0, 1, 3, 7];
+  function debtReminders(cfg, today, max = 60) {
+    const out = [];
+    for (const d of cfg.debts || []) {
+      if (!d.due) continue;
+      const s = debtState(d, today);
+      if (s.status === 'paid') continue;
+      for (const off of REMIND_OFFSETS) {
+        const day = addDays(d.due, off);
+        if (day < today) continue;
+        out.push({ key: d.id + ':' + off, day, kind: off < 0 ? 'soon' : off === 0 ? 'due' : 'late', n: Math.max(0, off), id: d.id, who: d.who, dir: d.dir, cur: d.cur, due: d.due, remaining: s.remaining });
+      }
+    }
+    return out.sort((a, b) => a.day.localeCompare(b.day) || a.key.localeCompare(b.key)).slice(0, max);
+  }
+
   /* Rappels : dettes en retard ou à échéance dans les 7 jours (hors dettes soldées). En retard d'abord, puis les plus proches. */
   function debtAlerts(cfg, today) {
     const out = [];
@@ -804,7 +824,7 @@
     SCHEMA, CURRENCIES, ONLINE_CURS, applyOnlineRates, ratesStale, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
     monthTx, monthTotal, topExpenses,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
-    sanitizeDebts, debtInterest, debtPaid, debtSettledOn, debtState, debtSummary, debtAlerts, daysBetween, DEBT_DIRS, INTEREST_PERIODS,
+    sanitizeDebts, debtInterest, debtPaid, debtSettledOn, debtState, debtSummary, debtAlerts, debtReminders, daysBetween, DEBT_DIRS, INTEREST_PERIODS,
     currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, skipDue, AUTO_MAX, MAX_AMOUNT, mergeCfg, isDate, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, csvSep, localIso, cents, round2, budgetState, apportion, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
