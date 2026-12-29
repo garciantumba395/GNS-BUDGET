@@ -51,6 +51,37 @@
     return c.T(a.kind === 'over' ? 'alert.over' : 'alert.warn', { cat: c.catName(a.cat), spent: fmt(a.spent), budget: fmt(a.budget), pct: String(Math.round(a.pct * 100)) });
   }
 
+  /* Encadré « Taux de change utilisés » : une ligne par devise étrangère présente dans le document (comptes ou opérations de la période),
+     avec le taux effectivement appliqué, son origine (en ligne / saisi à la main) et, si un taux vient d'Internet, la date et la source.
+     Renvoie null quand tout est dans une seule devise (aucune conversion, donc rien à justifier). */
+  function ratesBlocks(c, info) {
+    const { L, st, cur } = info, cfg = st.cfg;
+    const used = new Set((cfg.accounts || []).map(a => c.curOf(a.id)));
+    for (const t of info.txs) used.add(c.curOf(t.acc));
+    used.delete(cur);
+    if (!used.size) return null;
+    const nf = v => new Intl.NumberFormat(c.loc, { maximumFractionDigits: v >= 100 ? 0 : v >= 1 ? 2 : 4 }).format(v);
+    const src = k => (cfg.rateSrc || {})[k] === 'online';
+    const rows = [], online = [];
+    for (const x of [...used].sort()) {
+      const r = L.conv(1, x, cur, cfg.rates);
+      if (!fin(r) || r <= 0) { rows.push([x + ' → ' + cur, c.T('rep.rate.none'), '—']); continue; }
+      const flip = r < 1;   // on écrit toujours « 1 (monnaie forte) = N (monnaie faible) » : lisible, sans « 0,0004 »
+      const pair = flip ? '1 ' + cur + ' = ' + nf(1 / r) + ' ' + x : '1 ' + x + ' = ' + nf(r) + ' ' + cur;
+      const keys = [x, cur].filter(k => k !== 'USD');   // le taux de chaque devise est stocké face au dollar
+      const isOnline = keys.length > 0 && keys.every(src);
+      if (isOnline) online.push(1);
+      rows.push([x + ' → ' + cur, pair, c.T(isOnline ? 'rep.rate.online' : 'rep.rate.manual')]);
+    }
+    const blocks = [table([{ label: c.T('rep.rate.conv') }, { label: c.T('rep.rate.rate') }, { label: c.T('rep.rate.origin') }], rows)];
+    const m = cfg.ratesMeta;
+    if (online.length && m && m.at) {
+      const when = new Date(m.at).toLocaleDateString(c.loc, { day: 'numeric', month: 'long', year: 'numeric' });
+      blocks.push({ t: 'note', text: c.T('rep.rate.meta', { date: when, src: m.src || '—' }) });
+    }
+    return blocks;
+  }
+
   function opAmount(c, t) {
     const cur = c.curOf(t.acc), sign = t.type === 'inc' ? '+' : t.type === 'exp' ? '−' : '';
     let s = sign + c.fmtC(t.amount, cur);
@@ -125,6 +156,8 @@
     if (alerts.length) sec.push(section(n++, c.T('rep.s.alerts'), { t: 'list', items: alerts.map(a => alertText(c, a)) }));
     sec.push(section(n++, c.T('rep.s.top'), topTable(c, info, 5)));
 
+    const rb = ratesBlocks(c, info);
+    if (rb) sec.push(section(n++, c.T('rep.s.rates'), ...rb));
     const missing = [inc, exp].some(v => !fin(v)) || bd.b.missing || accs.some(a => !fin(L.conv(L.balance(a, st.tx), c.curOf(a.id), cur, st.cfg.rates)));
     if (missing) sec.push({ title: null, blocks: [{ t: 'note', text: c.T('rep.missing') }] });
     return sec;
@@ -156,6 +189,8 @@
   function spend(c, info, by) {
     const bd = breakdownTable(c, info, by, false);
     const sec = [section(1, c.T(by === 'acc' ? 'rep.acc' : 'rep.cat'), bd.node), section(2, c.T('rep.s.top'), topTable(c, info, 10))];
+    const rb = ratesBlocks(c, info);
+    if (rb) sec.push(section(3, c.T('rep.s.rates'), ...rb));
     if (bd.b.missing) sec.push({ title: null, blocks: [{ t: 'note', text: c.T('rep.missing') }] });
     return sec;
   }
