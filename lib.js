@@ -590,6 +590,7 @@
       if (name && ![...EXP_CATS, ...INC_CATS, 'transfer'].includes(name.toLowerCase()) && !custom.some(x => x.toLowerCase() === name.toLowerCase())) custom.push(name);
       if (custom.length >= 60) break;
     }
+    const debts = sanitizeDebts(c.debts);
     const rateSrc = {};
     for (const k of Object.keys(rates)) if (c.rateSrc && c.rateSrc[k] === 'online') rateSrc[k] = 'online';
     const m = c.ratesMeta && typeof c.ratesMeta === 'object' ? c.ratesMeta : null;
@@ -607,7 +608,110 @@
       customCats: custom,
       recurring: sanitizeRecurring(c.recurring),
       csvSep: csvSep(c.csvSep),
+      ...(debts.length ? { debts } : {}),
     };
+  }
+
+
+  /* ---------- Dettes et prêts (registre à part : ne touche ni les comptes ni les soldes) ----------
+     dir : 'lent' = j'ai prêté (on me doit) · 'borrowed' = j'ai emprunté (je dois). Chaque dette a sa devise, une échéance facultative,
+     des remboursements partiels (pays) et un intérêt simple facultatif : rate % une fois (« once »), par mois ou par an, sur le capital initial.
+     L'intérêt s'arrête de courir le jour où la dette est soldée. */
+  const DEBT_DIRS = ['lent', 'borrowed'], INTEREST_PERIODS = ['once', 'month', 'year'];
+  const daysBetween = (a, b) => Math.round(dayNum(b) - dayNum(a));
+  function monthsBetween(a, b) {
+    const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
+    return Math.max(0, (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0));
+  }
+  const personKey = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  function sanitizeDebts(list) {
+    const out = [], seen = new Set();
+    for (const d of Array.isArray(list) ? list : []) {
+      if (!d || typeof d.id !== 'string' || !d.id || seen.has(d.id)) continue;
+      const who = String(d.who || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!who || !DEBT_DIRS.includes(d.dir) || !pos(d.amount)) continue;
+      seen.add(d.id);
+      const x = { id: d.id, dir: d.dir, who, cur: isCur(d.cur) ? d.cur : 'USD', amount: Math.round(+d.amount * 10000) / 10000,
+        date: typeof d.date === 'string' && DATE_RE.test(d.date) ? d.date : localIso(new Date()) };
+      if (typeof d.due === 'string' && DATE_RE.test(d.due)) x.due = d.due;
+      if (pos(d.rate) && +d.rate <= 1000 && INTEREST_PERIODS.includes(d.period)) { x.rate = +d.rate; x.period = d.period; }
+      const note = String(d.note || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (note) x.note = note;
+      const pays = [], pid = new Set();
+      for (const p of Array.isArray(d.pays) ? d.pays : []) {
+        if (!p || typeof p.id !== 'string' || !p.id || pid.has(p.id) || !pos(p.amount) || typeof p.date !== 'string' || !DATE_RE.test(p.date)) continue;
+        pid.add(p.id);
+        const q = { id: p.id, date: p.date, amount: Math.round(+p.amount * 10000) / 10000 };
+        const pn = String(p.note || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        if (pn) q.note = pn;
+        pays.push(q);
+        if (pays.length >= 500) break;
+      }
+      x.pays = pays;
+      out.push(x);
+      if (out.length >= 2000) break;
+    }
+    return out;
+  }
+  function debtInterest(d, asOf) {
+    if (!(d.rate > 0)) return 0;
+    const end = asOf < d.date ? d.date : asOf;
+    const n = d.period === 'once' ? 1 : d.period === 'month' ? monthsBetween(d.date, end) : monthsBetween(d.date, end) / 12;
+    return round2(d.amount * d.rate / 100 * n);
+  }
+  const debtPaid = d => round2((d.pays || []).reduce((s, p) => s + p.amount, 0));
+  /* Jour où la dette a été soldée (capital + intérêt couverts par les remboursements), ou null. */
+  function debtSettledOn(d) {
+    let paid = 0;
+    for (const p of [...(d.pays || [])].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))) {
+      paid += p.amount;
+      if (paid + 0.005 >= d.amount + debtInterest(d, p.date)) return p.date;
+    }
+    return null;
+  }
+  function debtState(d, today) {
+    const settled = debtSettledOn(d), asOf = settled || today;
+    const interest = debtInterest(d, asOf), paid = debtPaid(d), total = round2(d.amount + interest);
+    const remaining = settled ? 0 : Math.max(0, round2(total - paid));
+    let status = 'open', days = null;
+    if (d.due) days = daysBetween(today, d.due);
+    if (remaining <= 0) status = 'paid';
+    else if (days !== null && days < 0) status = 'overdue';
+    else if (days !== null && days <= 7) status = 'soon';
+    return { interest, paid, total, remaining, status, days, settledOn: settled };
+  }
+  /* Synthèse par personne (une « fiche » = même nom, sans tenir compte des majuscules ni des accents) et totaux dans la devise d'affichage. */
+  function debtSummary(cfg, today) {
+    const to = displayCur(cfg), people = new Map(), missing = new Set();
+    let lent = 0, borrowed = 0;
+    for (const d of cfg.debts || []) {
+      const s = debtState(d, today), k = personKey(d.who);
+      let pr = people.get(k);
+      if (!pr) people.set(k, pr = { key: k, name: d.who, debts: [], lent: 0, borrowed: 0, net: 0, byCur: {}, open: 0 });
+      pr.debts.push({ d, s });
+      if (s.remaining <= 0) continue;
+      pr.open++;
+      const bc = pr.byCur[d.cur] || (pr.byCur[d.cur] = { lent: 0, borrowed: 0 });
+      bc[d.dir] = round2(bc[d.dir] + s.remaining);
+      const v = conv(s.remaining, d.cur, to, cfg.rates);
+      if (!Number.isFinite(v)) { missing.add(d.cur); continue; }
+      pr[d.dir] += v;
+      if (d.dir === 'lent') lent += v; else borrowed += v;
+    }
+    const list = [...people.values()].map(p => ({ ...p, lent: round2(p.lent), borrowed: round2(p.borrowed), net: round2(p.lent - p.borrowed) }));
+    for (const p of list) p.debts.sort((a, b) => (a.s.remaining > 0 ? 0 : 1) - (b.s.remaining > 0 ? 0 : 1) || b.d.date.localeCompare(a.d.date));
+    list.sort((a, b) => (b.open > 0) - (a.open > 0) || Math.abs(b.net) - Math.abs(a.net) || a.name.localeCompare(b.name));
+    return { cur: to, lent: round2(lent), borrowed: round2(borrowed), net: round2(lent - borrowed), people: list, missing: [...missing] };
+  }
+  /* Rappels : dettes en retard ou à échéance dans les 7 jours (hors dettes soldées). En retard d'abord, puis les plus proches. */
+  function debtAlerts(cfg, today) {
+    const out = [];
+    for (const d of cfg.debts || []) {
+      const s = debtState(d, today);
+      if (s.status === 'overdue' || s.status === 'soon') out.push({ kind: s.status === 'overdue' ? 'debtLate' : 'debtSoon', id: d.id, who: d.who, dir: d.dir, cur: d.cur, remaining: s.remaining, due: d.due, days: s.days });
+    }
+    return out.sort((a, b) => a.days - b.days);
   }
 
   /* ---------- Migrations ----------
@@ -700,6 +804,7 @@
     SCHEMA, CURRENCIES, ONLINE_CURS, applyOnlineRates, ratesStale, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
     monthTx, monthTotal, topExpenses,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
+    sanitizeDebts, debtInterest, debtPaid, debtSettledOn, debtState, debtSummary, debtAlerts, daysBetween, DEBT_DIRS, INTEREST_PERIODS,
     currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, skipDue, AUTO_MAX, MAX_AMOUNT, mergeCfg, isDate, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, csvSep, localIso, cents, round2, budgetState, apportion, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

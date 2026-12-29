@@ -52,6 +52,26 @@
     if (same(a, b)) return a;
     if (same(a, base)) return b;
     if (same(b, base)) return a;
+    if (key === 'debts') {   // par dette ; si les deux ont changé, les remboursements des deux côtés sont réunis (par identifiant)
+      const wrap = (aa, bb) => {
+        const out = mergeById(hashesOfJson(Array.isArray(base) ? base : []), Array.isArray(a) ? a : [], Array.isArray(b) ? b : [], aWins, hashJson);
+        const ma = new Map((Array.isArray(a) ? a : []).map(x => [x.id, x])), mb = new Map((Array.isArray(b) ? b : []).map(x => [x.id, x])), bs = new Map((Array.isArray(base) ? base : []).map(x => [x.id, x]));
+        return out.map(x => {
+          const xa = ma.get(x.id), xb = mb.get(x.id);
+          if (!xa || !xb || same(xa, xb)) return x;
+          const bp = new Set(((bs.get(x.id) || {}).pays || []).map(p => p.id)), ids = new Set();
+          const pays = [];
+          for (const p of [...(xa.pays || []), ...(xb.pays || [])]) {
+            if (ids.has(p.id)) continue; ids.add(p.id);
+            const inA = (xa.pays || []).some(q => q.id === p.id), inB = (xb.pays || []).some(q => q.id === p.id);
+            if (bp.has(p.id) && !(inA && inB)) continue;   // supprimé d'un côté depuis la dernière synchronisation
+            pays.push(p);
+          }
+          return { ...x, pays };
+        });
+      };
+      return wrap();
+    }
     if (key === 'accounts' || key === 'recurring') {
       return mergeById(hashesOfJson(Array.isArray(base) ? base : []), Array.isArray(a) ? a : [], Array.isArray(b) ? b : [], aWins, hashJson);
     }

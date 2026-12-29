@@ -156,6 +156,14 @@
     if (alerts.length) sec.push(section(n++, c.T('rep.s.alerts'), { t: 'list', items: alerts.map(a => alertText(c, a)) }));
     sec.push(section(n++, c.T('rep.s.top'), topTable(c, info, 5)));
 
+    const dsum = L.debtSummary(st.cfg, L.localIso(c.now));
+    const drows = dsum.people.flatMap(p => p.debts.filter(x => x.s.remaining > 0).map(x => [p.name, c.T('debt.' + x.d.dir), c.fmtC(x.s.remaining, x.d.cur), x.d.due ? c.dateStr(x.d.due) : c.T('rep.debt.noDue')]));
+    if (drows.length) {
+      sec.push(section(n++, c.T('rep.s.debts'),
+        { t: 'kpis', items: [[c.T('rep.debt.owedToMe'), c.fmtC(dsum.lent, cur)], [c.T('rep.debt.iOwe'), c.fmtC(dsum.borrowed, cur)], [c.T('rep.debt.net'), c.fmtC(dsum.net, cur)]] },
+        table([{ label: c.T('rep.debt.who') }, { label: c.T('rep.debt.dir') }, { label: c.T('rep.debt.rem'), num: true }, { label: c.T('rep.debt.due') }], drows)));
+      if (dsum.missing.length) sec.push({ title: null, blocks: [{ t: 'note', text: c.T('rep.missing') }] });
+    }
     const rb = ratesBlocks(c, info);
     if (rb) sec.push(section(n++, c.T('rep.s.rates'), ...rb));
     const missing = [inc, exp].some(v => !fin(v)) || bd.b.missing || accs.some(a => !fin(L.conv(L.balance(a, st.tx), c.curOf(a.id), cur, st.cfg.rates)));

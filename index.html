@@ -152,6 +152,13 @@ footer a{color:inherit}
 .err{color:var(--bad);font-size:14px;min-height:1.2em;margin:0}
 body.locked{overflow:hidden}
 body.locked .wrap{visibility:hidden}   /* secours si inert n'existe pas : rien de lisible ni de focalisable derrière le verrou */
+.dperson{border-top:1px solid var(--line,rgba(128,128,128,.25));padding:12px 0}.dperson:first-child{border-top:0}
+.dperson h3{font:600 16px var(--body);margin:0}.dperson .net{color:var(--muted);font-size:14px;margin:2px 0 8px}
+.debt{background:var(--fill);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}.debt.paid{opacity:.65}
+.debt .tag{display:inline-block;border-radius:8px;padding:1px 8px;font-size:12px;font-weight:600;margin-left:6px;background:var(--card)}
+.debt .tag.overdue{color:var(--bad)}.debt .tag.soon{color:var(--warn)}.debt .tag.paid{color:var(--good,var(--muted))}
+.debt .row2{color:var(--muted);margin-top:3px;overflow-wrap:anywhere}.debt .pl{margin:4px 0 0;padding-left:18px}
+.debt .bar button{min-height:40px;padding:4px 12px;font-size:14px}.debt form{margin-top:8px}
 .alerts{display:flex;flex-direction:column;gap:8px;margin:14px 0 4px}
 .alert{padding:10px 14px;border-radius:12px;font-size:14px;font-weight:500;background:var(--card);background:color-mix(in srgb,var(--warn) 14%,var(--card));color:var(--ink);border-left:4px solid var(--warn)}
 .alert::before{content:"! ";font-weight:700}   /* l'état ne repose pas que sur la couleur */
@@ -338,6 +345,33 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       <label><span data-i18n="acc.balance">Solde actuel</span><input id="abal" type="number" step="0.01" inputmode="decimal" placeholder="0"></label>
       <button class="primary" type="submit" data-i18n="acc.add">Ajouter le compte</button>
     </form>
+  </section>
+  <section class="card noprint" id="dcard">
+    <h2 data-i18n="debt.title">Dettes et prêts</h2>
+    <p class="hint" data-i18n="debt.hint"></p>
+    <div class="tiles" id="dTiles"></div>
+    <div class="seg" id="dSeg" role="group" data-i18n-aria="debt.filter">
+      <button type="button" data-f="all" data-i18n="debt.all">Toutes</button>
+      <button type="button" data-f="lent" data-i18n="debt.fLent">On me doit</button>
+      <button type="button" data-f="borrowed" data-i18n="debt.fBorrowed">Je dois</button>
+    </div>
+    <div id="dList" style="margin-top:12px"></div>
+    <p class="hint" id="dMissing" role="status"></p>
+    <h3 id="dFormTitle" style="font:600 15px var(--body);margin:18px 0 8px" data-i18n="debt.formAdd">Ajouter une dette</h3>
+    <form id="debtF" class="stack" novalidate>
+      <label><span data-i18n="debt.who">Personne</span><input id="dwho" type="text" maxlength="60" list="dPeople" autocomplete="off" data-i18n-ph="debt.whoPh"></label><datalist id="dPeople"></datalist>
+      <label><span data-i18n="debt.dir">Sens</span><select id="ddir"><option value="lent"></option><option value="borrowed"></option></select></label>
+      <label><span data-i18n="debt.amount">Montant</span><input id="damount" type="number" step="any" min="0" inputmode="decimal"></label>
+      <label><span data-i18n="debt.cur">Devise</span><select id="dcur"></select></label>
+      <label><span data-i18n="debt.date">Date</span><input id="ddate" type="date"></label>
+      <label><span data-i18n="debt.dueL">Échéance</span><input id="ddue" type="date"></label>
+      <label><span data-i18n="debt.rateL">Intérêt %</span><input id="drate" type="number" step="any" min="0" max="1000" inputmode="decimal"></label>
+      <label><span data-i18n="debt.periodL">Intérêt calculé</span><select id="dperiod"><option value="once"></option><option value="month"></option><option value="year"></option></select></label>
+      <label><span data-i18n="debt.noteL">Note</span><input id="dnote" type="text" maxlength="120"></label>
+      <div class="bar"><button type="submit" id="dSave" data-i18n="debt.save">Enregistrer</button><button type="button" class="ghost" id="dCancel" hidden data-i18n="debt.cancel">Annuler</button></div>
+    </form>
+    <p class="err" id="dErr" role="alert"></p>
+    <p class="hint" id="dStatus" role="status"></p>
   </section>
   </div>
   <div class="view" id="v-budgets" data-view="budgets" hidden>
@@ -756,7 +790,7 @@ $('delUndo').onclick=()=>{const t=delStack.pop();if(!t)return;
   clearTimeout(delTimer);if(delStack.length)delTimer=setTimeout(()=>{delStack=[];showDelBar()},8000);showDelBar();render()};
 const LIST_BATCH=100;let listKey='',listMax=LIST_BATCH;
 function render(){
-  renderAccs();renderRates();renderCats();renderRec();
+  renderAccs();renderDebts();renderRates();renderCats();renderRec();
   renderDashEarly();
   const mt=L.monthTx(st.tx,st.month);
   const cf=st.by==='cat'?st.sel:'';
@@ -764,7 +798,7 @@ function render(){
   $('filt').hidden=!cf;if(cf)$('filtTxt').textContent=T('dash.filter',{cat:catName(cf)});
   const inc=L.monthTotal(st.tx,st.cfg,st.month,'inc'), exp=L.monthTotal(st.tx,st.cfg,st.month,'exp');
   const totBud=Object.values(st.cfg.budgets||{}).reduce((s,v)=>s+(+v||0),0);
-  $('tiles').replaceChildren(...[[T('tile.total'),fmt(L.totalBalance(st.cfg,st.tx))],[T('tile.income'),fmt(inc)],[T('tile.expenses'),fmt(exp)],[T('tile.net'),fmt(inc-exp)],[T('tile.budgetLeft'),totBud?fmt(totBud-exp):'—']]
+  $('tiles').replaceChildren(...[[T('tile.total'),fmt(L.totalBalance(st.cfg,st.tx))],[T('tile.income'),fmt(inc)],[T('tile.expenses'),fmt(exp)],[T('tile.net'),fmt(inc-exp)],[T('tile.budgetLeft'),totBud?fmt(totBud-exp):'—'],...((st.cfg.debts||[]).length?(()=>{const ds=L.debtSummary(st.cfg,todayIso());return [[T('tile.owedToMe'),fmtC(ds.lent,ds.cur)],[T('tile.iOwe'),fmtC(ds.borrowed,ds.cur)]]})():[])]
     .map(([a,b])=>el('div',{className:'tile'},el('small',{textContent:a}),el('b',{textContent:b}))));
   // liste par lots : seules les premières opérations sont dessinées (un mois peut en compter des centaines) ; « Afficher plus » ajoute un lot
   const lk=st.month+'|'+cf;if(lk!==listKey){listKey=lk;listMax=LIST_BATCH}
@@ -868,7 +902,9 @@ function renderDash(){
   // alertes : budgets et soldes bas
   $('alerts').replaceChildren(...L.alerts(st.cfg,st.tx,st.month).map(a=>el('div',{className:'alert '+a.kind,textContent:
     a.kind==='low'?T('alert.low',{name:a.name,balance:fmtC(a.balance,a.cur),threshold:fmtC(a.threshold,a.cur)})
-    :T(a.kind==='over'?'alert.over':'alert.warn',{cat:catName(a.cat),spent:fmt(a.spent),budget:fmt(a.budget),pct:pctStr(a.pct)})})));
+    :T(a.kind==='over'?'alert.over':'alert.warn',{cat:catName(a.cat),spent:fmt(a.spent),budget:fmt(a.budget),pct:pctStr(a.pct)})})),
+    ...L.debtAlerts(st.cfg,todayIso()).map(a=>{const late=a.kind==='debtLate';
+      return el('div',{className:'alert '+(late?'over':'warn'),textContent:T('alert.debt'+(late?'Late':'Soon')+(a.dir==='lent'?'Lent':'Borrowed'),{who:a.who,amount:fmtC(a.remaining,a.cur),due:dateStr(a.due),n:Math.abs(a.days),when:a.days===0?T('debt.today'):T('debt.in',{n:a.days})})})}));
   // total cumulé de tous les comptes, et par type de source
   const kb=L.balanceByKind(st.cfg,st.tx),ct=L.currencyTotals(st.cfg,st.tx);
   $('wTotal').textContent=kb.missing&&!kb.rows.length?'—':fmt(kb.total);
@@ -1232,6 +1268,95 @@ async function readBackup(text,ph){
   readWasEnc=false;
   if(GNSCrypto.isEncrypted(o)){if(ph==null)ph=$('pass').value;if(!ph)throw new Error('need-pass');text=await GNSCrypto.decrypt(o,ph);readWasEnc=true}
   return L.parseBackup(text)}
+
+/* ---------- Dettes et prêts (registre à part ; logique pure dans lib.js) ---------- */
+let dFilter='all',dEdit=null,dPayFor=null;
+const dWhen=s=>s.days===null?'':s.days<0?T('debt.late',{n:-s.days}):s.days===0?T('debt.today'):T('debt.in',{n:s.days});
+const dRateTxt=d=>d.rate?T('debt.rate.'+d.period,{rate:d.rate}):'';
+function dSave(){run(store.saveCfg(st.cfg),()=>{$('dErr').textContent=T('debt.err.save');resync()})}
+function dFillSelects(){
+  const keep={dir:$('ddir').value,per:$('dperiod').value,cur:$('dcur').value};
+  [...$('ddir').options].forEach(o=>{o.textContent=o.value==='lent'?T('debt.lent')+' — '+T('debt.owedToMe').toLowerCase():T('debt.borrowed')+' — '+T('debt.iOwe').toLowerCase()});
+  [...$('dperiod').options].forEach(o=>{o.textContent=T('debt.period.'+o.value)});
+  if(!$('dcur').options.length)$('dcur').replaceChildren(...L.CURRENCIES.map(c=>el('option',{value:c,textContent:c})));
+  if(keep.dir)$('ddir').value=keep.dir;if(keep.per)$('dperiod').value=keep.per;
+  $('dcur').value=keep.cur||dcur();
+  if(!$('ddate').value)$('ddate').value=todayIso();
+}
+function dPersonLine(p,cur){
+  if(!p.open)return T('debt.personEven',{name:p.name});
+  if(p.lent>0&&!p.borrowed)return T('debt.personLent',{name:p.name,amount:fmtC(p.lent,cur)});
+  if(p.borrowed>0&&!p.lent)return T('debt.personBorrowed',{name:p.name,amount:fmtC(p.borrowed,cur)});
+  return p.net>=0?T('debt.personMixed',{amount:fmtC(p.net,cur)}):T('debt.personMixedNeg',{amount:fmtC(-p.net,cur)})}
+function dDebtNode(d,s){
+  const box=el('div',{className:'debt '+(s.status==='paid'?'paid':'')});
+  const head=el('div',{},el('b',{textContent:T('debt.line',{dir:T('debt.'+d.dir),amount:fmtC(d.amount,d.cur),date:dateStr(d.date)})}),el('span',{className:'tag '+s.status,textContent:T('debt.st.'+s.status)}));
+  box.append(head);
+  const parts=[];
+  if(s.status==='paid')parts.push(T('debt.paidOn',{date:dateStr(s.settledOn)}));
+  else{let r=T('debt.remaining',{amount:fmtC(s.remaining,d.cur)});if(s.interest>0)r+=' ('+T('debt.interest',{amount:fmtC(s.interest,d.cur)})+')';parts.push(r)}
+  if(d.due)parts.push(T('debt.due',{date:dateStr(d.due)})+(s.status==='paid'?'':' · '+dWhen(s)));
+  if(d.rate)parts.push(dRateTxt(d));
+  if(d.note)parts.push(d.note);
+  box.append(el('div',{className:'row2',textContent:parts.join(' · ')}));
+  if((d.pays||[]).length){
+    const ul=el('ul',{className:'pl'});
+    for(const p of [...d.pays].sort((a,b)=>a.date.localeCompare(b.date))){
+      const rm=el('button',{type:'button',className:'ghost',textContent:T('debt.payDel'),ariaLabel:T('debt.payDel')+' '+fmtC(p.amount,d.cur)});
+      rm.onclick=()=>{if(!confirm(T('debt.confirmPay')))return;d.pays=d.pays.filter(x=>x.id!==p.id);dSave();render()};
+      ul.append(el('li',{},T('debt.payOne',{date:dateStr(p.date),amount:fmtC(p.amount,d.cur)})+(p.note?' · '+p.note:'')+' ',rm))}
+    box.append(ul)}
+  const bar=el('div',{className:'bar'});
+  if(s.status!=='paid'){const b=el('button',{type:'button',textContent:T('debt.addPay')});b.onclick=()=>{dPayFor=dPayFor===d.id?null:d.id;renderDebts()};bar.append(b)}
+  const ed=el('button',{type:'button',className:'ghost',textContent:T('debt.edit')});
+  ed.onclick=()=>{dEdit=d.id;$('dwho').value=d.who;$('ddir').value=d.dir;$('damount').value=d.amount;$('dcur').value=d.cur;$('ddate').value=d.date;$('ddue').value=d.due||'';$('drate').value=d.rate||'';$('dperiod').value=d.period||'once';$('dnote').value=d.note||'';
+    $('dErr').textContent='';$('dFormTitle').textContent=T('debt.formEdit');$('dSave').textContent=T('debt.saveEdit');$('dCancel').hidden=false;$('debtF').scrollIntoView&&$('debtF').scrollIntoView({block:'center'});$('dwho').focus()};
+  const del=el('button',{type:'button',className:'ghost',textContent:T('debt.delete')});
+  del.onclick=()=>{if(!confirm(T('debt.confirmDel')))return;st.cfg.debts=(st.cfg.debts||[]).filter(x=>x.id!==d.id);if(!st.cfg.debts.length)delete st.cfg.debts;if(dEdit===d.id)dReset();dSave();render()};
+  bar.append(ed,del);box.append(bar);
+  if(dPayFor===d.id&&s.status!=='paid'){
+    const f=el('form',{className:'stack',noValidate:true});
+    const amt=el('input',{type:'number',step:'any',min:'0',id:'dpAmt',value:String(s.remaining)}),dt=el('input',{type:'date',id:'dpDate',value:todayIso()}),nt=el('input',{type:'text',id:'dpNote',maxLength:80});
+    const err=el('p',{className:'err',role:'alert'});
+    const ok=el('button',{type:'submit',id:'dpSave',textContent:T('debt.paySave')});
+    f.append(el('label',{},el('span',{textContent:T('debt.payAmount')+' ('+d.cur+')'}),amt),el('label',{},el('span',{textContent:T('debt.payDate')}),dt),el('label',{},el('span',{textContent:T('debt.payNote')}),nt),err,el('div',{className:'bar'},ok));
+    f.onsubmit=e=>{e.preventDefault();
+      const v=+amt.value;if(!(v>0)){err.textContent=T('debt.err.payAmount');return}
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(dt.value)||dt.value<d.date){err.textContent=T('debt.err.date');return}
+      const pay={id:L.newId(),date:dt.value,amount:Math.round(v*10000)/10000};const n=nt.value.replace(/\s+/g,' ').trim().slice(0,80);if(n)pay.note=n;
+      d.pays=[...(d.pays||[]),pay];dPayFor=null;dSave();render()};
+    box.append(f)}
+  return box}
+function renderDebts(){
+  const today=todayIso(),sum=L.debtSummary(st.cfg,today),has=(st.cfg.debts||[]).length>0;
+  dFillSelects();
+  $('dTiles').hidden=$('dSeg').hidden=!has;
+  $('dTiles').replaceChildren(...[[T('debt.owedToMe'),sum.lent],[T('debt.iOwe'),sum.borrowed],[T('debt.net'),sum.net]].map(([a,b])=>el('div',{className:'tile'},el('small',{textContent:a}),el('b',{textContent:fmtC(b,sum.cur)}))));
+  document.querySelectorAll('#dSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===dFilter));
+  $('dMissing').textContent=sum.missing.length?T('debt.missingRate',{list:sum.missing.join(', ')}):'';
+  $('dPeople').replaceChildren(...sum.people.map(p=>el('option',{value:p.name})));
+  const nodes=[];
+  for(const p of sum.people){
+    const ds=p.debts.filter(x=>dFilter==='all'||x.d.dir===dFilter);if(!ds.length)continue;
+    const sec=el('div',{className:'dperson'},el('h3',{textContent:p.name}),el('div',{className:'net',textContent:dPersonLine(p,sum.cur)+(Object.keys(p.byCur).length>1||Object.keys(p.byCur).some(c=>c!==sum.cur)?' · '+Object.entries(p.byCur).map(([c,v])=>[v.lent?'+'+fmtC(v.lent,c):'',v.borrowed?'−'+fmtC(v.borrowed,c):''].filter(Boolean).join(' ')).join(' · '):'')}));
+    ds.forEach(x=>sec.append(dDebtNode(x.d,x.s)));nodes.push(sec)}
+  $('dList').replaceChildren(...(nodes.length?nodes:[el('p',{className:'hint',textContent:T(has?'debt.emptyFilter':'debt.empty')})]))}
+function dReset(){dEdit=null;$('debtF').reset();$('ddate').value=todayIso();$('dcur').value=dcur();$('dFormTitle').textContent=T('debt.formAdd');$('dSave').textContent=T('debt.save');$('dCancel').hidden=true;$('dErr').textContent=''}
+$('dCancel').onclick=dReset;
+document.querySelectorAll('#dSeg button').forEach(b=>{b.onclick=()=>{dFilter=b.dataset.f;renderDebts()}});
+$('debtF').onsubmit=e=>{
+  e.preventDefault();$('dErr').textContent='';$('dStatus').textContent='';
+  const who=$('dwho').value.replace(/\s+/g,' ').trim().slice(0,60),amount=+$('damount').value,date=$('ddate').value,due=$('ddue').value,rate=+$('drate').value;
+  if(!who){$('dErr').textContent=T('debt.err.who');return}
+  if(!(amount>0)){$('dErr').textContent=T('debt.err.amount');return}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||(due&&!/^\d{4}-\d{2}-\d{2}$/.test(due))){$('dErr').textContent=T('debt.err.date');return}
+  if(due&&due<date){$('dErr').textContent=T('debt.err.due');return}
+  const old=dEdit?(st.cfg.debts||[]).find(x=>x.id===dEdit):null;
+  const d={id:old?old.id:L.newId(),dir:$('ddir').value,who,cur:$('dcur').value,amount:Math.round(amount*10000)/10000,date,pays:old?old.pays:[]};
+  if(due)d.due=due;if(rate>0){d.rate=rate;d.period=$('dperiod').value}
+  const note=$('dnote').value.replace(/\s+/g,' ').trim().slice(0,120);if(note)d.note=note;
+  st.cfg.debts=old?st.cfg.debts.map(x=>x.id===old.id?d:x):[...(st.cfg.debts||[]),d];
+  dReset();dSave();render();$('dStatus').textContent=T('debt.saved')};
 
 /* ---------- Synchronisation entre mes appareils (pair à pair, QR ou texte ; logique pure dans sync.js) ---------- */
 let sy=null;   // session en cours : {link, cancel, finish, stopScan, ...}
