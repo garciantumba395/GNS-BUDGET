@@ -357,6 +357,16 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
     </div>
     <div id="dList" style="margin-top:12px"></div>
     <p class="hint" id="dMissing" role="status"></p>
+    <div id="remBox" style="margin-top:14px">
+      <h3 style="font:600 15px var(--body);margin:0 0 6px" data-i18n="rem.title">Rappels par notification</h3>
+      <p class="hint" id="remWeb" data-i18n="rem.web"></p>
+      <div id="remNative" hidden>
+        <label style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="remOn" style="width:auto"><span data-i18n="rem.on">Me rappeler les échéances</span></label>
+        <label><span data-i18n="rem.time">Heure du rappel</span><input type="time" id="remTime" value="09:00"></label>
+        <p class="hint" data-i18n="rem.hint"></p>
+        <p class="hint" id="remStatus" role="status"></p>
+      </div>
+    </div>
     <h3 id="dFormTitle" style="font:600 15px var(--body);margin:18px 0 8px" data-i18n="debt.formAdd">Ajouter une dette</h3>
     <form id="debtF" class="stack" novalidate>
       <label><span data-i18n="debt.who">Personne</span><input id="dwho" type="text" maxlength="60" list="dPeople" autocomplete="off" data-i18n-ph="debt.whoPh"></label><datalist id="dPeople"></datalist>
@@ -1340,7 +1350,8 @@ function renderDebts(){
     const ds=p.debts.filter(x=>dFilter==='all'||x.d.dir===dFilter);if(!ds.length)continue;
     const sec=el('div',{className:'dperson'},el('h3',{textContent:p.name}),el('div',{className:'net',textContent:dPersonLine(p,sum.cur)+(Object.keys(p.byCur).length>1||Object.keys(p.byCur).some(c=>c!==sum.cur)?' · '+Object.entries(p.byCur).map(([c,v])=>[v.lent?'+'+fmtC(v.lent,c):'',v.borrowed?'−'+fmtC(v.borrowed,c):''].filter(Boolean).join(' ')).join(' · '):'')}));
     ds.forEach(x=>sec.append(dDebtNode(x.d,x.s)));nodes.push(sec)}
-  $('dList').replaceChildren(...(nodes.length?nodes:[el('p',{className:'hint',textContent:T(has?'debt.emptyFilter':'debt.empty')})]))}
+  $('dList').replaceChildren(...(nodes.length?nodes:[el('p',{className:'hint',textContent:T(has?'debt.emptyFilter':'debt.empty')})]))
+  remApply(false)}
 function dReset(){dEdit=null;$('debtF').reset();$('ddate').value=todayIso();$('dcur').value=dcur();$('dFormTitle').textContent=T('debt.formAdd');$('dSave').textContent=T('debt.save');$('dCancel').hidden=true;$('dErr').textContent=''}
 $('dCancel').onclick=dReset;
 document.querySelectorAll('#dSeg button').forEach(b=>{b.onclick=()=>{dFilter=b.dataset.f;renderDebts()}});
@@ -1357,6 +1368,50 @@ $('debtF').onsubmit=e=>{
   const note=$('dnote').value.replace(/\s+/g,' ').trim().slice(0,120);if(note)d.note=note;
   st.cfg.debts=old?st.cfg.debts.map(x=>x.id===old.id?d:x):[...(st.cfg.debts||[]),d];
   dReset();dSave();render();$('dStatus').textContent=T('debt.saved')};
+
+
+/* ---------- Rappels de dettes par notification (APK Android) : réglage propre à l'appareil, gardé hors sauvegarde et synchronisation ---------- */
+let remCfg={on:false,time:'09:00'},remSig='',remBusy=false,remReady=false;
+const remNative=()=>!!(window.GNSNative&&GNSNative.notifSupported(window));
+function remItems(){
+  const now=Date.now(),[hh,mm]=remCfg.time.split(':').map(Number),out=[];
+  for(const r of L.debtReminders(st.cfg,todayIso())){
+    const [y,m,d]=r.day.split('-').map(Number),at=new Date(y,m-1,d,hh,mm).getTime();
+    if(at<=now+5000)continue;
+    const amount=fmtC(r.remaining,r.cur);
+    out.push({key:r.key,at,title:T('rem.t.'+r.kind),body:T('rem.b.'+r.kind+'.'+r.dir,{who:r.who,amount,due:dateStr(r.due),n:r.n})});
+  }
+  return out;
+}
+async function remApply(force){
+  if(!remNative()||remBusy||!remReady)return;
+  if(!remCfg.on&&!force)return;   // désactivés : on ne touche à rien (la désactivation a déjà tout annulé)
+  const items=remCfg.on?remItems():[],sig=JSON.stringify([remCfg,items.map(i=>[i.key,i.at,i.title,i.body])]);
+  if(!force&&sig===remSig)return;
+  remBusy=true;
+  try{
+    if(remCfg.on&&await GNSNative.notifPermission(window,false)!=='granted'){$('remStatus').textContent=T('rem.denied');remSig='';return}
+    const n=await GNSNative.notifSchedule(window,items,T('rem.channel'));
+    remSig=sig;$('remStatus').textContent=!remCfg.on?T('rem.off'):n?T('rem.count',{n}):T('rem.none');
+  }catch(e){remSig='';$('remStatus').textContent=T('rem.fail')}
+  finally{remBusy=false}
+}
+async function remInit(){
+  const native=remNative();
+  $('remNative').hidden=!native;$('remWeb').hidden=native;
+  if(!native)return;
+  try{const v=await store.getMeta('debtnotif');if(v&&typeof v==='object')remCfg={on:v.on===true,time:/^([01]\d|2[0-3]):[0-5]\d$/.test(v.time)?v.time:'09:00'}}catch(e){}
+  $('remOn').checked=remCfg.on;$('remTime').value=remCfg.time;remReady=true;
+  const save=()=>{store.setMeta('debtnotif',remCfg).catch(()=>{})};
+  $('remOn').onchange=async()=>{
+    if($('remOn').checked){
+      let perm='denied';try{perm=await GNSNative.notifPermission(window,true)}catch(e){}
+      if(perm!=='granted'){$('remOn').checked=false;remCfg.on=false;save();$('remStatus').textContent=T('rem.denied');return}
+    }
+    remCfg.on=$('remOn').checked;save();remApply(true)};
+  $('remTime').onchange=()=>{if(/^([01]\d|2[0-3]):[0-5]\d$/.test($('remTime').value)){remCfg.time=$('remTime').value;save();if(remCfg.on)remApply(true)}};
+  remApply(false);
+}
 
 /* ---------- Synchronisation entre mes appareils (pair à pair, QR ou texte ; logique pure dans sync.js) ---------- */
 let sy=null;   // session en cours : {link, cancel, finish, stopScan, ...}
@@ -1615,7 +1670,7 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   try{showDropped(await store.getMeta('dropped'))}catch(e){}
   store.onChange(()=>resync().catch(console.error));   // un autre onglet a écrit : on relit
   applyRecurring();
-  applyI18n();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();onbCheck();renderSec();
+  applyI18n();fillSettings();fillProv();fillCats();render();refreshBanner();showUndo();onbCheck();renderSec();remInit();
   setTimeout(()=>refreshRates(false),1500);
   takeShared();   // taux en ligne, sans bloquer l'ouverture
 })();
