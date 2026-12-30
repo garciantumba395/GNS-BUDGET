@@ -36,9 +36,9 @@ async function open(ctx, url = base) {
 }
 const visibleViews = p => p.evaluate(() => [...document.querySelectorAll('.view')].filter(v => !v.hidden).map(v => v.dataset.view));
 const current = p => p.evaluate(() => [...document.querySelectorAll('#tabs a[aria-current="page"]')].map(a => a.dataset.tab));
-const TABS = ['home', 'ops', 'accounts', 'budgets', 'settings'];
+const TABS = ['home', 'ops', 'accounts', 'debts', 'budgets', 'settings'];
 
-test('menu : cinq onglets, Accueil affiché au départ, une seule section visible', async () => {
+test('menu : six onglets, Accueil affiché au départ, une seule section visible', async () => {
   const ctx = await browser.newContext(ctxOpts()); const p = await open(ctx);
   assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#tabs a')].map(a => a.dataset.tab)), TABS);
   assert.deepEqual(await visibleViews(p), ['home']);
@@ -117,7 +117,7 @@ test('téléphone (390 px) : barre d\'onglets fixe en bas, zones de 44 px, sans 
 
 test('anglais : les libellés du menu sont traduits', async () => {
   const ctx = await browser.newContext(ctxOpts({ locale: 'en-GB' })); const p = await open(ctx);
-  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#tabs a span')].map(s => s.textContent)), ['Home', 'Transactions', 'Accounts', 'Budgets', 'Settings']);
+  assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#tabs a span')].map(s => s.textContent)), ['Home', 'Activity', 'Accounts', 'Debts', 'Budgets', 'Settings']);
   await ctx.close();
 });
 
@@ -125,6 +125,6 @@ test('impression : toutes les sections sont imprimées, le menu non', async () =
   const ctx = await browser.newContext(ctxOpts()); const p = await open(ctx);
   await p.emulateMedia({ media: 'print' });
   const r = await p.evaluate(() => ({ tabs: getComputedStyle(document.getElementById('tabs')).display, shown: [...document.querySelectorAll('.view')].filter(v => getComputedStyle(v).display !== 'none').length }));
-  assert.equal(r.tabs, 'none'); assert.equal(r.shown, 5);
+  assert.equal(r.tabs, 'none'); assert.equal(r.shown, 6);
   await ctx.close();
 });

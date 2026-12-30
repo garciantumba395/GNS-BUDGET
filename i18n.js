@@ -5,7 +5,7 @@
   'use strict';
 
   const fr = {
-    'nav.sections': 'Sections', 'nav.home': 'Accueil', 'nav.ops': 'Opérations', 'nav.accounts': 'Comptes', 'nav.budgets': 'Budgets', 'nav.settings': 'Réglages', 'nav.addTx': 'Nouvelle opération',
+    'nav.sections': 'Sections', 'nav.home': 'Accueil', 'nav.ops': 'Opérations', 'nav.accounts': 'Comptes', 'nav.debts': 'Dettes', 'nav.budgets': 'Budgets', 'nav.settings': 'Réglages', 'nav.addTx': 'Nouvelle opération',
     'rep.tagline': 'Suivi de budget personnel', 'rep.full': 'Rapport financier', 'rep.ops': 'Relevé des opérations', 'rep.cat': 'Dépenses par catégorie', 'rep.acc': 'Dépenses par compte',
     'rep.catPdf': 'Dépenses par catégorie (PDF)', 'rep.accPdf': 'Dépenses par compte (PDF)', 'exp.pdfOps': 'Relevé des opérations (PDF)',
     'rep.period': 'Période', 'rep.cur': "Devise d'affichage", 'rep.owner': 'Titulaire', 'rep.count': 'Opérations', 'rep.made': 'Établi le {date}',
@@ -220,7 +220,7 @@
   };
 
   const en = {
-    'nav.sections': 'Sections', 'nav.home': 'Home', 'nav.ops': 'Transactions', 'nav.accounts': 'Accounts', 'nav.budgets': 'Budgets', 'nav.settings': 'Settings', 'nav.addTx': 'New transaction',
+    'nav.sections': 'Sections', 'nav.home': 'Home', 'nav.ops': 'Activity', 'nav.accounts': 'Accounts', 'nav.debts': 'Debts', 'nav.budgets': 'Budgets', 'nav.settings': 'Settings', 'nav.addTx': 'New transaction',
     'rep.tagline': 'Personal budget tracker', 'rep.full': 'Financial report', 'rep.ops': 'Transaction statement', 'rep.cat': 'Spending by category', 'rep.acc': 'Spending by account',
     'rep.catPdf': 'Spending by category (PDF)', 'rep.accPdf': 'Spending by account (PDF)', 'exp.pdfOps': 'Transaction statement (PDF)',
     'rep.period': 'Period', 'rep.cur': 'Display currency', 'rep.owner': 'Account holder', 'rep.count': 'Transactions', 'rep.made': 'Prepared on {date}',

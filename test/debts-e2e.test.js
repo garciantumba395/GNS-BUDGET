@@ -48,7 +48,7 @@ const tiles = p => p.locator('#dTiles .tile').allTextContents().then(a => a.map(
 
 test('dettes : prêt en retard, fiche par personne, remboursement partiel puis total, rappels, filtre, modification, suppression, persistance', async () => {
   const p = await open();
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   assert.match(await p.textContent('#dList'), /Aucune dette enregistrée/);
 
   // erreurs de saisie
@@ -80,9 +80,14 @@ test('dettes : prêt en retard, fiche par personne, remboursement partiel puis t
   assert.ok(al.some(x => /Jean Kabila vous doit.*5 j/.test(x)), 'rappel de retard : ' + al.join(' | '));
   assert.ok(al.some(x => /Vous devez rembourser.*jean kabila.*dans 3 j/i.test(x)), 'rappel d\'échéance proche');
   assert.ok((await p.locator('#tiles .tile').allTextContents()).some(x => /On me doit/.test(x) && /110/.test(x)));
+  // toucher un rappel de dette ouvre l'onglet Dettes
+  await p.locator('#alerts .alert', { hasText: 'vous doit' }).click();
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll('.view')].filter(v => !v.hidden).map(v => v.dataset.view).join()), 'debts');
+  assert.equal(await p.evaluate(() => document.querySelector('#tabs a[aria-current=page]').dataset.tab), 'debts');
+  await p.click('#tabs a[data-tab="home"]');
 
   // remboursement partiel puis total
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   const lent = p.locator('#dList .debt', { hasText: 'J\'ai prêté' });
   await lent.getByRole('button', { name: 'Ajouter un remboursement' }).click();
   await p.fill('#dpAmt', '60'); await p.click('#dpSave'); await idle(p);
@@ -98,7 +103,7 @@ test('dettes : prêt en retard, fiche par personne, remboursement partiel puis t
   assert.ok(!(await p.locator('#alerts .alert').allTextContents()).some(x => /vous doit/.test(x)), 'plus de rappel une fois soldée');
 
   // filtre
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   await p.click('#dSeg button[data-f="lent"]'); assert.equal(await p.locator('#dList .debt').count(), 1);
   await p.click('#dSeg button[data-f="borrowed"]'); assert.equal(await p.locator('#dList .debt').count(), 1);
   assert.match(await p.textContent('#dList .debt'), /J'ai emprunté/);
@@ -119,7 +124,7 @@ test('dettes : prêt en retard, fiche par personne, remboursement partiel puis t
 
   // rechargement : tout est conservé
   await p.reload(); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0); await idle(p);
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   assert.equal(await p.locator('#dList .debt').count(), 2);
   assert.match((await tiles(p))[1], /20,00\$US/);
 
@@ -136,7 +141,7 @@ test('dettes : prêt en retard, fiche par personne, remboursement partiel puis t
 test('dettes : en anglais, et une sauvegarde puis restauration conserve les dettes', async () => {
   const ctx = await browser.newContext({ locale: 'en-US', timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone });
   const p = await open(ctx);
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   assert.match(await p.textContent('#dcard h2'), /Debts and loans/);
   await addDebt(p, { who: 'Amina', dir: 'lent', amount: 20, due: iso(2) });
   assert.match(await p.textContent('#dList'), /Amina owes you/);

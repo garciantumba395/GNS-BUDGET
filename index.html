@@ -198,9 +198,13 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 @media (max-width:800px){
   #tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));overflow:visible;background:var(--card);border-top:.5px solid var(--line)}
   #tabs a{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:2px;padding:4px 2px;font-size:11px;border-radius:12px;background:none}
+  #tabs a span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .wrap{padding-bottom:96px}
   #upd{bottom:calc(76px + env(safe-area-inset-bottom))}
   #delBar{bottom:calc(76px + env(safe-area-inset-bottom))!important}
+}
+@media (max-width:420px){
+  #tabs a{font-size:10px;padding:4px 1px}
 }
 @media print{#tabs,.quick{display:none!important}.view[hidden]{display:block!important}}
 
@@ -243,7 +247,8 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       <button id="next" data-i18n-aria="nav.next">›</button>
     </div>
   </header>
-  <nav id="tabs" aria-label="Sections" data-i18n-aria="nav.sections"><a href="#home" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="nav.home">Accueil</span></a><a href="#ops" data-tab="ops"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-i18n="nav.ops">Opérations</span></a><a href="#accounts" data-tab="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span data-i18n="nav.accounts">Comptes</span></a><a href="#budgets" data-tab="budgets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg><span data-i18n="nav.budgets">Budgets</span></a><a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span data-i18n="nav.settings">Réglages</span></a></nav>
+  <nav id="tabs" aria-label="Sections" data-i18n-aria="nav.sections"><a href="#home" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="nav.home">Accueil</span></a><a href="#ops" data-tab="ops"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-i18n="nav.ops">Opérations</span></a><a href="#accounts" data-tab="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span data-i18n="nav.accounts">Comptes</span></a><a href="#debts" data-tab="debts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg><span data-i18n="nav.debts">Dettes</span></a>
+<a href="#budgets" data-tab="budgets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg><span data-i18n="nav.budgets">Budgets</span></a><a href="#settings" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span data-i18n="nav.settings">Réglages</span></a></nav>
   <main id="main">
   <div id="printHead"><h1>GNS Budget</h1><p id="printSub"></p></div>
   <p id="local" class="card noprint" role="status" style="margin:0 0 20px;font-size:14px"></p>
@@ -346,6 +351,8 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
       <button class="primary" type="submit" data-i18n="acc.add">Ajouter le compte</button>
     </form>
   </section>
+  </div>
+  <div class="view" id="v-debts" data-view="debts" hidden>
   <section class="card noprint" id="dcard">
     <h2 data-i18n="debt.title">Dettes et prêts</h2>
     <p class="hint" data-i18n="debt.hint"></p>
@@ -582,8 +589,8 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
 const L=GNSLib,C=GNSCatalog,I=GNSI18n;
 const $=i=>document.getElementById(i);
 
-/* Navigation : une section à la fois, adresse #home, #ops, #accounts, #budgets, #settings (le bouton Retour fonctionne). */
-const VIEWS=['home','ops','accounts','budgets','settings'];
+/* Navigation : une section à la fois, adresse #home, #ops, #accounts, #debts, #budgets, #settings (le bouton Retour fonctionne). */
+const VIEWS=['home','ops','accounts','debts','budgets','settings'];
 let curView='';
 function showView(v,focus){
   if(!VIEWS.includes(v))v='home';
@@ -933,7 +940,7 @@ function renderDash(){
     :a.kind==='low'?T('alert.low',{name:a.name,balance:fmtC(a.balance,a.cur),threshold:fmtC(a.threshold,a.cur)})
     :T(a.kind==='over'?'alert.over':'alert.warn',{cat:catName(a.cat),spent:fmt(a.spent),budget:fmt(a.budget),pct:pctStr(a.pct)})})),
     ...L.debtAlerts(st.cfg,todayIso()).map(a=>{const late=a.kind==='debtLate';
-      return el('div',{className:'alert '+(late?'over':'warn'),textContent:T('alert.debt'+(late?'Late':'Soon')+(a.dir==='lent'?'Lent':'Borrowed'),{who:a.who,amount:fmtC(a.remaining,a.cur),due:dateStr(a.due),n:Math.abs(a.days),when:a.days===0?T('debt.today'):T('debt.in',{n:a.days})})})}));
+      return el('div',{className:'alert '+(late?'over':'warn'),role:'link',tabIndex:0,title:T('nav.debts'),style:'cursor:pointer',onclick:()=>goView('debts'),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();goView('debts')}},textContent:T('alert.debt'+(late?'Late':'Soon')+(a.dir==='lent'?'Lent':'Borrowed'),{who:a.who,amount:fmtC(a.remaining,a.cur),due:dateStr(a.due),n:Math.abs(a.days),when:a.days===0?T('debt.today'):T('debt.in',{n:a.days})})})}));
   // total cumulé de tous les comptes, et par type de source
   const kb=L.balanceByKind(st.cfg,st.tx),ct=L.currencyTotals(st.cfg,st.tx);
   $('wTotal').textContent=kb.missing&&!kb.rows.length?'—':fmt(kb.total);
