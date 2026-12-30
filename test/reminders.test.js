@@ -95,7 +95,7 @@ const calls = p => p.evaluate(() => window.__ln);
 
 test('navigateur (sans plugin) : seule la phrase d\'explication, aucun réglage de notification', async () => {
   const p = await open(null);
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   assert.equal(await p.isVisible('#remWeb'), true); assert.equal(await p.isVisible('#remNative'), false);
   assert.match(await p.textContent('#remWeb'), /application Android/);
   assert.deepEqual(p.errors, []);
@@ -103,7 +103,7 @@ test('navigateur (sans plugin) : seule la phrase d\'explication, aucun réglage 
 
 test('APK : activer demande la permission, programme les rappels à venir à l\'heure choisie, désactiver annule tout', async () => {
   const p = await open(FAKE('prompt'));
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   assert.equal(await p.isVisible('#remNative'), true); assert.equal(await p.isVisible('#remWeb'), false);
   // rien n'est programmé ni annulé tant que l'utilisateur n'a pas activé la fonction
   assert.deepEqual(await calls(p), []);
@@ -137,7 +137,7 @@ test('APK : activer demande la permission, programme les rappels à venir à l\'
 
   // le réglage est gardé : après rechargement, activé et reprogrammé sans nouvelle demande
   await p.reload(); await p.waitForFunction(() => document.getElementById('local').textContent.length > 0); await idle(p);
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   assert.equal(await p.isChecked('#remOn'), true); assert.equal(await p.inputValue('#remTime'), '08:30');
   await p.waitForFunction(() => window.__ln.some(c => c[0] === 'schedule'));
 
@@ -153,7 +153,7 @@ test('APK : activer demande la permission, programme les rappels à venir à l\'
 
 test('APK : permission refusée → case décochée, message, rien de programmé', async () => {
   const p = await open(FAKE('prompt') + 'window.__grant = false;');
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   await p.check('#remOn', { force: true }).catch(() => {});
   await p.waitForFunction(() => window.__ln.some(c => c[0] === 'request'));
   await p.waitForFunction(() => !document.getElementById('remOn').checked);
@@ -164,7 +164,7 @@ test('APK : permission refusée → case décochée, message, rien de programmé
 
 test('APK : rappels déjà passés (heure du jour écoulée) non programmés ; sans dette : « Aucun rappel »', async () => {
   const p = await open(FAKE('granted'));
-  await p.click('#tabs a[data-tab="accounts"]');
+  await p.click('#tabs a[data-tab="debts"]');
   await p.check('#remOn'); await p.waitForFunction(() => window.__ln.some(c => c[0] === 'cancel'));
   assert.match(await p.textContent('#remStatus'), /Aucun rappel à programmer/);
   // échéance aujourd'hui, heure 00:00 déjà écoulée : seuls +1, +3, +7 restent
