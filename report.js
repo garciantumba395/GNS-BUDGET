@@ -124,7 +124,7 @@
   function full(c, info) {
     const { L, st, cur } = info;
     const inc = L.sumConverted(info.txs.filter(t => t.type === 'inc'), st.cfg), exp = L.sumConverted(info.txs.filter(t => t.type === 'exp'), st.cfg);
-    const totBud = Object.values(st.cfg.budgets || {}).reduce((s, v) => s + (+v || 0), 0);
+    const totBud = L.monthBudget(st.cfg);   // budget global s'il existe, sinon somme des budgets par catégorie
     const single = info.months.length === 1;
     const summary = [[c.T('rep.inc'), c.fmtC(inc, cur)], [c.T('rep.exp'), c.fmtC(exp, cur)], [c.T('rep.net'), c.fmtC(inc - exp, cur)]];
     if (single && totBud) summary.push([c.T('tile.budgetLeft'), c.fmtC(totBud - exp, cur)]);

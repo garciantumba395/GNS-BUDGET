@@ -475,6 +475,16 @@
     if (!(b > 0) || !Number.isFinite(s)) return { kind: '', pct: 0 };
     return { kind: s > b ? 'over' : s * 10 >= b * 8 ? 'warn' : '', pct: s / b };
   }
+  /* Budget mensuel global : plafond unique des dépenses du mois, dans la devise d'affichage, indépendant des budgets par catégorie. */
+  const globalBudget = cfg => (cfg && +cfg.globalBudget > 0 ? round2(+cfg.globalBudget) : 0);
+  const categoryBudgetTotal = cfg => round2(Object.values((cfg && cfg.budgets) || {}).reduce((t, v) => t + (+v > 0 ? +v : 0), 0));
+  /* Budget retenu pour « Budget restant » : le global s'il existe, sinon la somme des budgets par catégorie (0 = aucun). */
+  const monthBudget = cfg => globalBudget(cfg) || categoryBudgetTotal(cfg);
+  function globalBudgetState(cfg, txs, month) {
+    const budget = globalBudget(cfg), spent = monthTotal(txs, cfg, month, 'exp');
+    const st = budgetState(Number.isFinite(spent) ? spent : 0, budget);
+    return { budget, spent: Number.isFinite(spent) ? round2(spent) : 0, kind: st.kind, pct: st.pct, left: round2(budget - (Number.isFinite(spent) ? spent : 0)), catTotal: categoryBudgetTotal(cfg), missing: !Number.isFinite(spent) };
+  }
   function alerts(cfg, txs, month) {
     const out = [], to = displayCur(cfg);
     for (const [cat, b] of Object.entries(cfg.budgets || {})) {
@@ -484,12 +494,16 @@
       const st = budgetState(spent, b);
       if (st.kind) out.push({ kind: st.kind, cat, spent: round2(spent), budget: +b, pct: st.pct });
     }
+    if (globalBudget(cfg)) {
+      const g = globalBudgetState(cfg, txs, month);
+      if (g.kind) out.push({ kind: g.kind === 'over' ? 'gover' : 'gwarn', spent: g.spent, budget: g.budget, pct: g.pct });
+    }
     for (const a of cfg.accounts || []) {
       if (!(a.alertBelow > 0)) continue;
       const bal = balance(a, txs);
       if (bal < a.alertBelow) out.push({ kind: 'low', acc: a.id, name: a.name, cur: a.cur, balance: bal, threshold: a.alertBelow });
     }
-    const rank = { over: 0, low: 1, warn: 2 };
+    const rank = { gover: 0, over: 1, low: 2, gwarn: 3, warn: 4 };
     return out.sort((x, y) => rank[x.kind] - rank[y.kind] || (y.pct || 0) - (x.pct || 0));
   }
 
@@ -591,6 +605,7 @@
       if (custom.length >= 60) break;
     }
     const debts = sanitizeDebts(c.debts);
+    const globalBudget = Number.isFinite(+c.globalBudget) && +c.globalBudget > 0 && +c.globalBudget <= 1e12 ? round2(+c.globalBudget) : 0;
     const rateSrc = {};
     for (const k of Object.keys(rates)) if (c.rateSrc && c.rateSrc[k] === 'online') rateSrc[k] = 'online';
     const m = c.ratesMeta && typeof c.ratesMeta === 'object' ? c.ratesMeta : null;
@@ -609,6 +624,7 @@
       recurring: sanitizeRecurring(c.recurring),
       csvSep: csvSep(c.csvSep),
       ...(debts.length ? { debts } : {}),
+      ...(globalBudget ? { globalBudget } : {}),
     };
   }
 
@@ -824,7 +840,7 @@
     SCHEMA, CURRENCIES, ONLINE_CURS, applyOnlineRates, ratesStale, KINDS, LANGS, EXP_CATS, INC_CATS, XAF_PER_EUR,
     monthTx, monthTotal, topExpenses,
     defaultCfg, displayCur, unitsPerUsd, conv, missingRates, curOfAccount, flow, balance, sumConverted, totalBalance,
-    sanitizeDebts, debtInterest, debtPaid, debtSettledOn, debtState, debtSummary, debtAlerts, debtReminders, daysBetween, DEBT_DIRS, INTEREST_PERIODS,
+    sanitizeDebts, debtInterest, debtPaid, debtSettledOn, debtState, debtSummary, debtAlerts, debtReminders, globalBudget, categoryBudgetTotal, monthBudget, globalBudgetState, daysBetween, DEBT_DIRS, INTEREST_PERIODS,
     currencyTotals, balanceByKind, normCat, checkCatName, catUsage, renameCustomCat, deleteCustomCat, FREQS, sanitizeRecurring, occurrencesBetween, dueTransactions, skipDue, AUTO_MAX, MAX_AMOUNT, mergeCfg, isDate, upcoming, alerts, parseSms, shiftMonth, monthsBack, breakdown, csvCell, csvSep, localIso, cents, round2, budgetState, apportion, toCsv, newId, sanitizeTx, sanitizeTxList, sanitizeCfg, migrate, makeBackup, parseBackup,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

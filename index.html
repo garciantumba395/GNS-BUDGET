@@ -387,6 +387,16 @@ details.full textarea{width:100%;margin-top:10px;border:0;border-radius:10px;bac
   <div class="view" id="v-budgets" data-view="budgets" hidden>
   <div class="grid">
     <div class="col">
+      <section class="card" id="gbCard">
+        <h2><span data-i18n="gb.title">Budget mensuel global</span> <small id="gbcur" style="color:var(--muted);font-family:var(--body);font-weight:400"></small></h2>
+        <p class="hint" data-i18n="gb.hint"></p>
+        <div class="brow">
+          <div class="top"><span id="gbSpent"></span><input type="number" min="0" step="any" id="gbInput" data-i18n-ph="gb.ph" data-i18n-aria="gb.aria"></div>
+          <div class="track"><div class="fill" id="gbFill"></div></div>
+          <small id="gbLeft" style="color:var(--muted)"></small>
+        </div>
+        <p class="hint" id="gbNote" role="status"></p>
+      </section>
       <section class="card">
         <h2><span data-i18n="bud.title">Budgets par catégorie</span> <small id="bcur" style="color:var(--muted);font-family:var(--body);font-weight:400"></small></h2>
         <div id="budgets"></div>
@@ -807,7 +817,7 @@ function render(){
   const shown=cf?mt.filter(t=>t.type!=='trf'&&t.cat===cf):mt;
   $('filt').hidden=!cf;if(cf)$('filtTxt').textContent=T('dash.filter',{cat:catName(cf)});
   const inc=L.monthTotal(st.tx,st.cfg,st.month,'inc'), exp=L.monthTotal(st.tx,st.cfg,st.month,'exp');
-  const totBud=Object.values(st.cfg.budgets||{}).reduce((s,v)=>s+(+v||0),0);
+  const totBud=L.monthBudget(st.cfg);
   $('tiles').replaceChildren(...[[T('tile.total'),fmt(L.totalBalance(st.cfg,st.tx))],[T('tile.income'),fmt(inc)],[T('tile.expenses'),fmt(exp)],[T('tile.net'),fmt(inc-exp)],[T('tile.budgetLeft'),totBud?fmt(totBud-exp):'—'],...((st.cfg.debts||[]).length?(()=>{const ds=L.debtSummary(st.cfg,todayIso());return [[T('tile.owedToMe'),fmtC(ds.lent,ds.cur)],[T('tile.iOwe'),fmtC(ds.borrowed,ds.cur)]]})():[])]
     .map(([a,b])=>el('div',{className:'tile'},el('small',{textContent:a}),el('b',{textContent:b}))));
   // liste par lots : seules les premières opérations sont dessinées (un mois peut en compter des centaines) ; « Afficher plus » ajoute un lot
@@ -832,6 +842,14 @@ function render(){
       el('div',{className:'top'},el('span',{textContent:catName(c)}),el('span',{textContent:fmt(spent)+(b?' / ':'')}),inp),
       el('div',{className:'track'},fill),
       el('small',{style:'color:var(--muted)',textContent:b?(bst.kind==='over'?T('bud.over',{x:fmt(spent-b)}):T('bud.left',{x:fmt(b-spent)})):T('bud.none')}))}));
+  // budget mensuel global
+  {const g=L.globalBudgetState(st.cfg,st.tx,st.month),inp=$('gbInput'),fill=$('gbFill');
+    if(document.activeElement!==inp)inp.value=g.budget||'';
+    $('gbcur').textContent=T('bud.in',{cur:dcur()});
+    $('gbSpent').textContent=fmt(g.spent)+(g.budget?' / ':'');
+    fill.className='fill'+(g.kind==='over'?' bad':g.kind==='warn'?' warn':'');fill.style.width=Math.min(100,g.pct*100)+'%';
+    $('gbLeft').textContent=g.budget?(g.kind==='over'?T('bud.over',{x:fmt(g.spent-g.budget)}):T('gb.left',{x:fmt(g.left)})):T('gb.none');
+    $('gbNote').textContent=g.missing?T('gb.missing'):g.budget&&g.catTotal>0?(g.catTotal>g.budget?T('gb.catOver',{x:fmt(g.catTotal),y:fmt(g.catTotal-g.budget)}):T('gb.catUnder',{x:fmt(g.catTotal),y:fmt(g.budget-g.catTotal)})):!g.budget&&g.catTotal>0?T('gb.catOnly',{x:fmt(g.catTotal)}):''}
   renderDash();
   $('month').value=st.month;$('cur').value=dcur();$('bcur').textContent=T('bud.in',{cur:dcur()});
 }
@@ -910,8 +928,9 @@ function renderDash(){
   $('expHint').textContent=T('exp.hint',{from:monthName(ms[0]),to:monthName(ms[ms.length-1])});
   $('printSub').textContent=range+' · '+T('tile.total')+' : '+fmt(L.totalBalance(st.cfg,st.tx));
   // alertes : budgets et soldes bas
-  $('alerts').replaceChildren(...L.alerts(st.cfg,st.tx,st.month).map(a=>el('div',{className:'alert '+a.kind,textContent:
-    a.kind==='low'?T('alert.low',{name:a.name,balance:fmtC(a.balance,a.cur),threshold:fmtC(a.threshold,a.cur)})
+  $('alerts').replaceChildren(...L.alerts(st.cfg,st.tx,st.month).map(a=>el('div',{className:'alert '+a.kind.replace(/^g(over|warn)$/,'$1'),textContent:
+    a.kind==='gover'||a.kind==='gwarn'?T(a.kind==='gover'?'alert.gover':'alert.gwarn',{spent:fmt(a.spent),budget:fmt(a.budget),pct:pctStr(a.pct)})
+    :a.kind==='low'?T('alert.low',{name:a.name,balance:fmtC(a.balance,a.cur),threshold:fmtC(a.threshold,a.cur)})
     :T(a.kind==='over'?'alert.over':'alert.warn',{cat:catName(a.cat),spent:fmt(a.spent),budget:fmt(a.budget),pct:pctStr(a.pct)})})),
     ...L.debtAlerts(st.cfg,todayIso()).map(a=>{const late=a.kind==='debtLate';
       return el('div',{className:'alert '+(late?'over':'warn'),textContent:T('alert.debt'+(late?'Late':'Soon')+(a.dir==='lent'?'Lent':'Borrowed'),{who:a.who,amount:fmtC(a.remaining,a.cur),due:dateStr(a.due),n:Math.abs(a.days),when:a.days===0?T('debt.today'):T('debt.in',{n:a.days})})})}));
@@ -1354,6 +1373,10 @@ function renderDebts(){
   remApply(false)}
 function dReset(){dEdit=null;$('debtF').reset();$('ddate').value=todayIso();$('dcur').value=dcur();$('dFormTitle').textContent=T('debt.formAdd');$('dSave').textContent=T('debt.save');$('dCancel').hidden=true;$('dErr').textContent=''}
 $('dCancel').onclick=dReset;
+$('gbInput').onchange=function(){
+  const v=+this.value,next={...st.cfg};
+  if(v>0&&v<=1e12)next.globalBudget=Math.round(v*100)/100;else delete next.globalBudget;
+  st.cfg=next;run(store.saveCfg(st.cfg));render()};
 document.querySelectorAll('#dSeg button').forEach(b=>{b.onclick=()=>{dFilter=b.dataset.f;renderDebts()}});
 $('debtF').onsubmit=e=>{
   e.preventDefault();$('dErr').textContent='';$('dStatus').textContent='';
